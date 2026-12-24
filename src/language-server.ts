@@ -1,20 +1,37 @@
+import * as fs from 'fs';
 import * as path from 'path';
-import { workspace, ExtensionContext, OutputChannel } from 'vscode';
 import {
+    Disposable,
+    Event,
+    EventEmitter,
+    ExtensionContext,
+    OutputChannel,
+    ProgressLocation,
+    window,
+    workspace
+} from 'vscode';
+import {
+    Executable,
     LanguageClient,
     LanguageClientOptions,
-    ServerOptions,
-    TransportKind,
     Middleware,
-    Executable
+    ServerOptions,
+    State,
+    TransportKind
 } from 'vscode-languageclient/node';
 import { extensionLogger } from './logger';
 import { PythonEnvironment } from './python';
 import { getDocumentSelector } from './utils';
+import { getWorkspaceRoot } from './workspace';
 
-export class LarkClient {
+export class LarkClient implements Disposable {
     private client?: LanguageClient;
+    private stateSubscription?: Disposable;
     private useExtensionBundle: boolean = false;
+    private _isRunning: boolean = false;
+
+    private readonly _onDidChangeRunningState = new EventEmitter<boolean>();
+    public readonly onDidChangeRunningState: Event<boolean> = this._onDidChangeRunningState.event;
 
     public isInitialized: boolean = false;
 
@@ -26,8 +43,35 @@ export class LarkClient {
         private traceOutputChannel: OutputChannel
     ) {}
 
+    public isRunning(): boolean {
+        return this.client !== undefined && this.client.state === State.Running;
+    }
+
+    private setRunningState(running: boolean): void {
+        if (this._isRunning !== running) {
+            this._isRunning = running;
+            this._onDidChangeRunningState.fire(running);
+        }
+    }
+
     async getLanguageClient(): Promise<LanguageClient | undefined> {
-        return this.client;
+        return this.isRunning() ? this.client : undefined;
+    }
+
+    async getServerWorkingDirectory(): Promise<string> {
+        try {
+            const workspaceRoot = await getWorkspaceRoot();
+            if (
+                workspaceRoot.uri.scheme === 'file' &&
+                fs.existsSync(workspaceRoot.uri.fsPath)
+            ) {
+                return workspaceRoot.uri.fsPath;
+            }
+        } catch (error) {
+            extensionLogger.debug(`Could not resolve workspace root for server cwd: ${error}`);
+        }
+
+        return this.context.extensionPath;
     }
 
     async getServerArguments(): Promise<string[]> {
@@ -38,9 +82,7 @@ export class LarkClient {
 
         if (this.useExtensionBundle) {
             extensionLogger.log('Using bundled Lark Parser Language Server from the extension.');
-            const extensionRoot = this.context.extensionPath;
-            const bundledEnvironmentPath = path.join(extensionRoot, 'bundled');
-            const entryPointPath = path.join(bundledEnvironmentPath, 'entrypoint.py');
+            const entryPointPath = path.join(this.context.extensionPath, 'bundled', 'entrypoint.py');
             languageServerCommandArgs = [entryPointPath];
         }
 
@@ -50,12 +92,14 @@ export class LarkClient {
     async getServerOptions(): Promise<ServerOptions> {
         extensionLogger.log('Getting server options for Lark Parser Language Server...');
 
+        const cwd = await this.getServerWorkingDirectory();
+
         return {
             command: await this.environment.getInterpreterPath(),
             args: await this.getServerArguments(),
             transport: TransportKind.stdio,
             options: {
-                cwd: this.context.extensionPath,
+                cwd,
                 env: { ...process.env }
             }
         };
@@ -78,62 +122,106 @@ export class LarkClient {
         const config = workspace.getConfiguration('lark');
 
         if (!config.get<boolean>('server.enabled', true)) {
-            console.log('Lark Parser Language Server is disabled');
+            extensionLogger.log('Lark Parser Language Server is disabled in configuration.');
+            this.isInitialized = false;
+            this.setRunningState(false);
             return;
         }
 
-        if (
-            (await this.environment.isLarkLanguageServerInstalled()) &&
-            (await this.environment.isLarkLanguageServerVersionSupported())
-        ) {
-            extensionLogger.log('Lark Parser Language Server is already installed and up to date.');
-            this.useExtensionBundle = false;
-        } else {
-            extensionLogger.log(
-                'Lark Parser Language Server is not installed or outdated. Installing...'
+        try {
+            this.useExtensionBundle = await this.environment.shouldUseBundledPackages();
+            const serverOptions = (await this.getServerOptions()) as Executable;
+
+            extensionLogger.log('Server options for Lark Parser Language Server obtained.');
+            extensionLogger.log(`Server command: ${serverOptions.command}`);
+            extensionLogger.log(`Server arguments: ${serverOptions.args?.join(' ')}`);
+            extensionLogger.log(`Server working directory: ${serverOptions.options?.cwd ?? ''}`);
+
+            const clientOptions = await this.getClientOptions();
+
+            this.stateSubscription?.dispose();
+            this.client = new LanguageClient(
+                'lark-parser-language-server',
+                'Lark Parser Language Server',
+                serverOptions,
+                clientOptions
             );
-            await this.environment.installLarkLanguageServer();
-            this.useExtensionBundle = true;
+
+            this.stateSubscription = this.client.onDidChangeState(({ newState }) => {
+                this.setRunningState(newState === State.Running);
+            });
+
+            this.isInitialized = true;
+        } catch (error) {
+            this.client = undefined;
+            this.isInitialized = false;
+            this.setRunningState(false);
+            extensionLogger.error(`Failed to initialize Lark Parser Language Server: ${error}`);
         }
-
-        const serverOptions = (await this.getServerOptions()) as Executable;
-
-        extensionLogger.log('Server options for Lark Parser Language Server obtained.');
-        extensionLogger.log(`Server command: ${serverOptions.command}`);
-        extensionLogger.log(`Server arguments: ${serverOptions.args?.join(' ')}`);
-
-        const clientOptions = await this.getClientOptions();
-
-        this.client = new LanguageClient(
-            'lark-parser-language-server',
-            'Lark Parser Language Server',
-            serverOptions,
-            clientOptions
-        );
-        this.isInitialized = true;
     }
 
     async start(): Promise<void> {
-        if (!this.client) {
-            extensionLogger.log('Lark Parser Language Server is not initialized.');
+        if (!this.client || !this.isInitialized) {
+            extensionLogger.log('Lark Parser Language Server is not initialized; skipping start.');
             this.isInitialized = false;
-            return Promise.resolve();
+            this.setRunningState(false);
+            return;
         }
 
+        const activeClient = this.client;
         extensionLogger.log('Starting Lark Parser Language Server...');
-        return await this.client.start();
+
+        try {
+            await window.withProgress(
+                {
+                    location: ProgressLocation.Window,
+                    title: 'Starting Lark Language Server...'
+                },
+                async () => {
+                    await activeClient.start();
+                }
+            );
+            this.setRunningState(activeClient.state === State.Running);
+        } catch (error) {
+            extensionLogger.error(`Failed to start Lark Parser Language Server: ${error}`);
+            this.stateSubscription?.dispose();
+            this.stateSubscription = undefined;
+            this.client = undefined;
+            this.isInitialized = false;
+            this.setRunningState(false);
+        }
     }
 
     async stop(): Promise<void> {
+        this.stateSubscription?.dispose();
+        this.stateSubscription = undefined;
+
         if (!this.client) {
             extensionLogger.log('Lark Parser Language Server is not running.');
             this.isInitialized = false;
-            return Promise.resolve();
+            this.setRunningState(false);
+            return;
         }
 
-        extensionLogger.log('Stopping Lark Parser Language Server...');
-        await this.client.stop();
+        const activeClient = this.client;
         this.client = undefined;
         this.isInitialized = false;
+
+        extensionLogger.log('Stopping Lark Parser Language Server...');
+        try {
+            if (activeClient.state === State.Running || activeClient.state === State.Starting) {
+                await activeClient.stop();
+            }
+        } catch (error) {
+            extensionLogger.warn(`Error while stopping Lark Parser Language Server: ${error}`);
+        } finally {
+            this.setRunningState(false);
+        }
+    }
+
+    dispose(): void {
+        this.stateSubscription?.dispose();
+        this.stateSubscription = undefined;
+        this._onDidChangeRunningState.dispose();
     }
 }

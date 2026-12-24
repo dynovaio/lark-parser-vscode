@@ -373,18 +373,6 @@ export class PythonEnvironment {
         return true;
     }
 
-    async isLarkLanguageServerInstalled(): Promise<boolean> {
-        return !(await this.shouldUseBundledPackages());
-    }
-
-    async isLarkLanguageServerVersionSupported(): Promise<boolean> {
-        return !(await this.shouldUseBundledPackages());
-    }
-
-    async installLarkLanguageServer(): Promise<void> {
-        // Pre-bundled at build time; retained temporarily until language-server.ts is updated in Commit 2.2.
-    }
-
     async remove(): Promise<void> {
         // Pre-bundled at build time; retained temporarily until commands.ts is updated in Commit 2.4.
     }
