@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { execSync } from 'child_process';
-import { ExtensionContext, Uri, workspace, extensions } from 'vscode';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import { Disposable, ExtensionContext, Uri, workspace, extensions } from 'vscode';
 import { PythonExtension as VsCodePythonExtension } from '@vscode/python-extension';
 
 import { extensionLogger } from './logger';
@@ -11,23 +12,76 @@ import {
     PYTHON_MINOR,
     PYTHON_EXTENSION_ID,
     PYTHON_EXTENSION_TIMEOUT,
+    PYTHON_COMMAND_TIMEOUT,
     PYTHON_CANDIDATES
 } from './constants';
 import { getLanguageServerInfo } from './settings';
+
+const execFileAsync = promisify(execFile);
+
+const METADATA_CHECK_SNIPPET = [
+    'import importlib.metadata as m, json',
+    'def ver(pkg):',
+    '    try:',
+    '        return m.version(pkg)',
+    '    except m.PackageNotFoundError:',
+    '        return None',
+    'print(json.dumps({',
+    '    "ls": ver("lark-parser-language-server"),',
+    '    "fmt": ver("lark-parser-formatter")',
+    '}))'
+].join('\n');
 
 export interface IInterpreterDetails {
     path: string;
     resource?: Uri;
 }
 
+export function parseSemverTuple(version: string): [number, number, number] | undefined {
+    const match = version.trim().match(/^(\d+)\.(\d+)\.(\d+)/);
+    if (!match) {
+        return undefined;
+    }
+
+    return [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10)];
+}
+
+export function isSemverCompatible(detected: string, required: string): boolean {
+    const det = parseSemverTuple(detected);
+    const req = parseSemverTuple(required);
+
+    if (!det || !req) {
+        return false;
+    }
+
+    const [dMaj, dMin, dPat] = det;
+    const [rMaj, rMin, rPat] = req;
+
+    if (dMaj !== rMaj) {
+        return false;
+    }
+
+    return dMin > rMin || (dMin === rMin && dPat >= rPat);
+}
+
+export function isSupportedPythonVersionTuple(major: number, minor: number): boolean {
+    return major > PYTHON_MAJOR || (major === PYTHON_MAJOR && minor >= PYTHON_MINOR);
+}
+
+async function runPythonCommand(pythonPath: string, args: string[]): Promise<string> {
+    const { stdout } = await execFileAsync(pythonPath, args, {
+        encoding: 'utf8',
+        timeout: PYTHON_COMMAND_TIMEOUT,
+        windowsHide: true
+    });
+    return stdout.trim();
+}
+
 export class PythonExtension {
-    _api: VsCodePythonExtension | undefined;
+    private _api: VsCodePythonExtension | undefined;
 
-    constructor() {}
-
-    isEnabled(): boolean {
-        const pythonExtension = extensions.getExtension(PYTHON_EXTENSION_ID);
-        return pythonExtension !== undefined && pythonExtension.isActive;
+    isInstalled(): boolean {
+        return extensions.getExtension(PYTHON_EXTENSION_ID) !== undefined;
     }
 
     async getApi(): Promise<VsCodePythonExtension | undefined> {
@@ -35,25 +89,29 @@ export class PythonExtension {
             return this._api;
         }
 
-        if (!this.isEnabled()) {
-            extensionLogger.log('Python extension is not installed or not active.');
+        if (!this.isInstalled()) {
+            extensionLogger.log('Python extension is not installed.');
             return undefined;
         }
 
+        let timer: NodeJS.Timeout | undefined;
         try {
             const timeoutPromise = new Promise<never>((_, reject) => {
-                setTimeout(
+                timer = setTimeout(
                     () => reject(new Error('Timeout getting Python extension API')),
                     PYTHON_EXTENSION_TIMEOUT
                 );
             });
 
             this._api = await Promise.race([VsCodePythonExtension.api(), timeoutPromise]);
-
             return this._api;
         } catch (error) {
             extensionLogger.error(`Failed to get Python extension API: ${error}`);
             return undefined;
+        } finally {
+            if (timer) {
+                clearTimeout(timer);
+            }
         }
     }
 }
@@ -63,81 +121,83 @@ export class PythonInterpreter {
 
     constructor(public extension: PythonExtension) {}
 
-    isSupportedVersion(pythonPath: string | undefined): boolean {
+    reset(): void {
+        this._path = undefined;
+    }
+
+    async isSupportedVersion(pythonPath: string | undefined): Promise<boolean> {
         if (!pythonPath) {
             extensionLogger.error('Python interpreter path is undefined.');
             return false;
         }
 
-        const result = execSync(
-            `${pythonPath} -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"`,
-            { encoding: 'utf8' }
-        ).trim();
+        try {
+            const result = await runPythonCommand(pythonPath, [
+                '-c',
+                'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'
+            ]);
 
-        const versionParts = result.split('.');
-        if (versionParts.length < 2) {
-            extensionLogger.error(`Unexpected Python version format: ${result}`);
+            const versionParts = result.split('.');
+            if (versionParts.length < 2) {
+                extensionLogger.error(`Unexpected Python version format: ${result}`);
+                return false;
+            }
+
+            const major = parseInt(versionParts[0], 10);
+            const minor = parseInt(versionParts[1], 10);
+
+            if (
+                !Number.isNaN(major) &&
+                !Number.isNaN(minor) &&
+                isSupportedPythonVersionTuple(major, minor)
+            ) {
+                return true;
+            }
+
+            extensionLogger.error(`Python version ${major}.${minor} is not supported.`);
+            extensionLogger.error(`Selected python path: ${pythonPath}`);
+            extensionLogger.error(`Supported versions are ${PYTHON_VERSION} and above.`);
+            return false;
+        } catch (error) {
+            extensionLogger.error(
+                `Failed to inspect Python interpreter at "${pythonPath}": ${error}`
+            );
             return false;
         }
-
-        const version = {
-            major: parseInt(versionParts[0], 10),
-            minor: parseInt(versionParts[1], 10)
-        };
-
-        if (version?.major >= PYTHON_MAJOR && version?.minor >= PYTHON_MINOR) {
-            return true;
-        }
-
-        extensionLogger.error(
-            `Python version ${version?.major}.${version?.minor} is not supported.`
-        );
-        extensionLogger.error(`Selected python path: ${pythonPath}`);
-        extensionLogger.error(`Supported versions are ${PYTHON_VERSION} and above.`);
-        return false;
     }
 
-    private async getPathFromSettings(): Promise<string | undefined> {
+    private getPathFromSettings(): string | undefined {
         const config = workspace.getConfiguration('lark');
-        const customPythonPath = config.get<string>('server.pythonPath');
-
-        if (customPythonPath) {
-            this._path = customPythonPath;
-            return this._path;
-        }
-
-        return undefined;
+        const customPythonPath = config.get<string>('server.pythonPath')?.trim();
+        return customPythonPath ? customPythonPath : undefined;
     }
 
     private async getPathFromEnvironment(): Promise<string | undefined> {
         extensionLogger.log('Checking Python extension for active interpreter...');
 
-        if (!this.extension.isEnabled()) {
-            extensionLogger.log('Python extension is not available, skipping...');
+        if (!this.extension.isInstalled()) {
+            extensionLogger.log('Python extension is not installed, skipping...');
             return undefined;
         }
 
         const api = await this.extension.getApi();
-
         if (!api) {
             extensionLogger.warn('Python extension API is not available.');
             return undefined;
         }
 
         try {
-            const environment = await api.environments.resolveEnvironment(
-                api.environments.getActiveEnvironmentPath()
-            );
+            const activeEnvPath = api.environments.getActiveEnvironmentPath();
+            const environment = await api.environments.resolveEnvironment(activeEnvPath);
 
-            if (!environment) {
-                extensionLogger.warn('No active Python environment found in Python extension.');
+            const fsPath = environment?.executable.uri?.fsPath;
+            if (!fsPath) {
+                extensionLogger.warn('No active Python environment executable found.');
                 return undefined;
             }
 
-            extensionLogger.log(
-                `Using Python interpreter from Python extension: ${environment.executable.uri?.fsPath}`
-            );
-            return environment.executable.uri?.fsPath;
+            extensionLogger.log(`Detected Python interpreter from Python extension: ${fsPath}`);
+            return fsPath;
         } catch (error) {
             extensionLogger.error(`Error getting Python interpreter from extension: ${error}`);
             return undefined;
@@ -145,26 +205,25 @@ export class PythonInterpreter {
     }
 
     private async getPathFromSystem(): Promise<string | undefined> {
-        extensionLogger.log('Checking system PATH for python executable...');
+        extensionLogger.log('Checking system PATH for Python executable...');
 
         for (const candidate of PYTHON_CANDIDATES) {
             try {
-                const result = execSync(`${candidate} --version`, {
-                    encoding: 'utf8'
-                });
-                if (result.startsWith('Python')) {
-                    return execSync(`${candidate} -c "import sys; print(sys.executable)"`, {
-                        encoding: 'utf8'
-                    }).trim();
+                const executablePath = await runPythonCommand(candidate, [
+                    '-c',
+                    'import sys; print(sys.executable)'
+                ]);
+                if (executablePath) {
+                    return executablePath;
                 }
             } catch {
-                extensionLogger.error(
-                    `No suitable Python interpreter found for candidate: ${candidate}`
+                extensionLogger.debug(
+                    `Python candidate "${candidate}" is not available in system PATH.`
                 );
             }
         }
 
-        extensionLogger.warn('No suitable Python interpreter found in system PATH.');
+        extensionLogger.warn('No Python interpreter candidate found in system PATH.');
         return undefined;
     }
 
@@ -175,42 +234,52 @@ export class PythonInterpreter {
 
         extensionLogger.log('Resolving Python interpreter path...');
 
-        // Check custom path in Lark extension settings first
-        let path = await this.getPathFromSettings();
-        if (path && this.isSupportedVersion(path)) {
-            extensionLogger.log(`Using Python interpreter from Lark extension settings: ${path}`);
-            this._path = path;
+        const settingsPath = this.getPathFromSettings();
+        if (settingsPath) {
+            if (await this.isSupportedVersion(settingsPath)) {
+                extensionLogger.log(
+                    `Using Python interpreter from Lark extension settings: ${settingsPath}`
+                );
+                this._path = settingsPath;
+                return this._path;
+            }
+            extensionLogger.warn(
+                `Configured lark.server.pythonPath "${settingsPath}" is invalid or below Python ${PYTHON_VERSION}. Falling back to auto-detection.`
+            );
+        }
+
+        const envPath = await this.getPathFromEnvironment();
+        if (envPath && (await this.isSupportedVersion(envPath))) {
+            extensionLogger.log(`Using Python interpreter from Python extension API: ${envPath}`);
+            this._path = envPath;
             return this._path;
         }
 
-        // Check Python extension API next
-        path = await this.getPathFromEnvironment();
-        if (path && this.isSupportedVersion(path)) {
-            extensionLogger.log(`Using Python interpreter from Python extension API: ${path}`);
-            this._path = path;
+        const systemPath = await this.getPathFromSystem();
+        if (systemPath && (await this.isSupportedVersion(systemPath))) {
+            extensionLogger.log(`Using Python interpreter from system PATH: ${systemPath}`);
+            this._path = systemPath;
             return this._path;
         }
 
-        // Finally, check system PATH
-        path = await this.getPathFromSystem();
-        if (path && this.isSupportedVersion(path)) {
-            extensionLogger.log(`Using Python interpreter from system PATH: ${path}`);
-            this._path = path;
-            return this._path;
-        }
-
-        extensionLogger.error(
-            'No suitable Python interpreter found. Please install Python 3.9 or above.'
-        );
-
-        throw new Error(
-            'No suitable Python interpreter found. Please install Python 3.9 or above.'
-        );
+        const message = `No suitable Python interpreter found. Please install Python ${PYTHON_VERSION} or above.`;
+        extensionLogger.error(message);
+        throw new Error(message);
     }
 }
 
 export class PythonEnvironment {
-    constructor(private context: ExtensionContext, private interpreter: PythonInterpreter) {}
+    private _useBundledPackages: boolean | undefined = undefined;
+
+    constructor(
+        private context: ExtensionContext,
+        private interpreter: PythonInterpreter
+    ) {}
+
+    reset(): void {
+        this.interpreter.reset();
+        this._useBundledPackages = undefined;
+    }
 
     async getInterpreterPath(): Promise<string> {
         return this.interpreter.getPath();
@@ -220,156 +289,103 @@ export class PythonEnvironment {
         return await this.interpreter.extension.getApi();
     }
 
-    async isLarkLanguageServerInstalled(): Promise<boolean> {
-        try {
-            const pythonPath = await this.getInterpreterPath();
-            execSync(`${pythonPath} -c "import lark_parser_language_server"`, {
-                encoding: 'utf8'
-            });
-            extensionLogger.log(
-                'Lark Parser Language Server is installed in the selected Python environment.'
-            );
-            return true;
-        } catch {
-            extensionLogger.error(
-                'Lark Parser Language Server is not installed in the selected Python environment.'
-            );
+    async onDidChangeInterpreter(listener: () => void): Promise<Disposable | undefined> {
+        if (!this.interpreter.extension.isInstalled()) {
+            return undefined;
         }
 
-        return false;
+        const api = await this.getExtensionAPI();
+        if (!api) {
+            return undefined;
+        }
+
+        return api.environments.onDidChangeActiveEnvironmentPath(() => {
+            listener();
+        });
     }
 
-    async isLarkLanguageServerVersionSupported(): Promise<boolean> {
-        extensionLogger.log('Checking Lark Parser Language Server version...');
-
-        const semverRegex = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/;
-        const languageServerInfo = getLanguageServerInfo();
-        const packageVersion = languageServerInfo?.package?.version;
-
-        extensionLogger.log(
-            `Minimum required Lark Parser Language Server version: ${packageVersion}`
+    hasBundledPackagesOnDisk(): boolean {
+        const libsDir = path.join(this.context.extensionPath, 'bundled', 'libs');
+        return (
+            fs.existsSync(path.join(libsDir, 'lark_parser_language_server')) &&
+            fs.existsSync(path.join(libsDir, 'lark_parser_formatter'))
         );
+    }
 
-        let match = packageVersion.match(semverRegex);
-        const [requiredMajor, requiredMinor, requiredPatch] = match
-            ? [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10)]
-            : [0, 0, 0];
+    async areEnvironmentPackagesSupported(): Promise<boolean> {
+        const info = getLanguageServerInfo();
+        const requiredLsVersion = info.package.version;
+        const requiredFmtVersion = info.formatterPackage.version;
 
         try {
             const pythonPath = await this.getInterpreterPath();
-            const version = execSync(
-                `${pythonPath} -c "from lark_parser_language_server.version import VERSION; print('.'.join(VERSION))"`,
-                { encoding: 'utf8' }
-            ).trim();
+            const rawJson = await runPythonCommand(pythonPath, ['-c', METADATA_CHECK_SNIPPET]);
+            const parsed = JSON.parse(rawJson) as {
+                ls: string | null;
+                fmt: string | null;
+            };
 
-            if (!version) {
-                extensionLogger.error('Failed to retrieve Lark Parser Language Server version.');
-                return false;
-            }
-
-            extensionLogger.log(`Detected Lark Parser Language Server version: ${version}`);
-
-            const match = version.match(semverRegex);
-            if (!match) {
-                extensionLogger.error(
-                    `Invalid Lark Parser Language Server version format: ${version}`
+            if (!parsed.ls || !parsed.fmt) {
+                extensionLogger.log(
+                    `Environment packages incomplete (lark-parser-language-server=${parsed.ls ?? 'missing'}, lark-parser-formatter=${parsed.fmt ?? 'missing'}).`
                 );
                 return false;
             }
 
-            const major = parseInt(match[1], 10);
-            const minor = parseInt(match[2], 10);
-            const patch = parseInt(match[3], 10);
+            const lsOk = isSemverCompatible(parsed.ls, requiredLsVersion);
+            const fmtOk = isSemverCompatible(parsed.fmt, requiredFmtVersion);
 
-            if (major === requiredMajor && minor >= requiredMinor && patch >= requiredPatch) {
-                extensionLogger.log(`Lark Parser Language Server version ${version} is supported.`);
+            if (lsOk && fmtOk) {
+                extensionLogger.log(
+                    `Detected compatible environment packages: lark-parser-language-server=${parsed.ls} (>=${requiredLsVersion}), lark-parser-formatter=${parsed.fmt} (>=${requiredFmtVersion}).`
+                );
                 return true;
             }
 
-            extensionLogger.error(
-                `Lark Parser Language Server version ${version} is not supported.`
+            extensionLogger.log(
+                `Environment package versions not compatible: lark-parser-language-server=${parsed.ls} (requires >=${requiredLsVersion}), lark-parser-formatter=${parsed.fmt} (requires >=${requiredFmtVersion}).`
             );
-        } catch {
-            extensionLogger.error('Failed to retrieve Lark Parser Language Server version.');
+            return false;
+        } catch (error) {
+            extensionLogger.warn(`Failed to query environment Python packages: ${error}`);
+            return false;
+        }
+    }
+
+    async shouldUseBundledPackages(): Promise<boolean> {
+        if (this._useBundledPackages !== undefined) {
+            return this._useBundledPackages;
         }
 
-        return false;
+        if (await this.areEnvironmentPackagesSupported()) {
+            this._useBundledPackages = false;
+            return false;
+        }
+
+        if (!this.hasBundledPackagesOnDisk()) {
+            throw new Error(
+                'Bundled Lark Python libraries were not found in the extension installation.'
+            );
+        }
+
+        extensionLogger.log('Using pre-bundled Lark Python libraries shipped with the extension.');
+        this._useBundledPackages = true;
+        return true;
+    }
+
+    async isLarkLanguageServerInstalled(): Promise<boolean> {
+        return !(await this.shouldUseBundledPackages());
+    }
+
+    async isLarkLanguageServerVersionSupported(): Promise<boolean> {
+        return !(await this.shouldUseBundledPackages());
     }
 
     async installLarkLanguageServer(): Promise<void> {
-        const languageServerInfo = getLanguageServerInfo();
-        const packageName = languageServerInfo?.package?.name || 'lark-parser-language-server';
-        const packageVersion = languageServerInfo?.package?.version || 'latest';
-        const packageSpecifier =
-            packageVersion.toLowerCase() === 'latest'
-                ? packageName
-                : `${packageName}==${packageVersion}`;
-
-        extensionLogger.log(
-            `Installing ${packageName} (version: ${packageVersion}) using pip in the selected Python environment...`
-        );
-
-        const extensionRoot = this.context.extensionPath;
-        const bundledEnvironmentPath = path.join(extensionRoot, 'bundled');
-        const libsPath = path.join(bundledEnvironmentPath, 'libs');
-
-        if (!fs.existsSync(bundledEnvironmentPath)) {
-            extensionLogger.log('Creating bundled environment directory...');
-            fs.mkdirSync(bundledEnvironmentPath, { recursive: true });
-        }
-
-        if (!fs.existsSync(libsPath)) {
-            extensionLogger.log('Creating libs directory for bundled environment...');
-            fs.mkdirSync(libsPath, { recursive: true });
-        }
-
-        extensionLogger.log(`Installing package: ${packageSpecifier}`);
-        try {
-            const pythonPath = await this.getInterpreterPath();
-            execSync(
-                `${pythonPath} -m pip install --target "${libsPath}" --upgrade ${packageSpecifier}`,
-                {
-                    stdio: 'inherit'
-                }
-            );
-        } catch (error) {
-            extensionLogger.error(`Failed to install package: ${packageSpecifier}`);
-            extensionLogger.error(`Error: ${error}`);
-        }
-
-        extensionLogger.log('Creating entry point for Lark Parser Language Server...');
-        const entryPointPath = path.join(bundledEnvironmentPath, 'entrypoint.py');
-        const entryPointContent = `#! /usr/bin/env python3
-import sys
-import os
-from pathlib import Path
-
-bundled_dir = Path(__file__).parent
-libs_dir = bundled_dir / 'libs'
-
-sys.path.insert(0, str(libs_dir))
-sys.path.insert(0, str(bundled_dir))
-
-try:
-    from lark_parser_language_server.__main__ import main
-    main()
-except ImportError:
-    print("Lark Parser Language Server is not installed in this environment.")
-    print("Please ensure that the package is installed correctly.")
-    sys.exit(1)
-`;
-
-        fs.writeFileSync(entryPointPath, entryPointContent);
-        fs.chmodSync(entryPointPath, 0o755);
+        // Pre-bundled at build time; retained temporarily until language-server.ts is updated in Commit 2.2.
     }
 
     async remove(): Promise<void> {
-        const extensionRoot = this.context.extensionPath;
-        const bundledEnvironmentPath = path.join(extensionRoot, 'bundled');
-
-        if (fs.existsSync(bundledEnvironmentPath)) {
-            extensionLogger.log('Removing bundled environment...');
-            fs.rmSync(bundledEnvironmentPath, { recursive: true, force: true });
-        }
+        // Pre-bundled at build time; retained temporarily until commands.ts is updated in Commit 2.4.
     }
 }
