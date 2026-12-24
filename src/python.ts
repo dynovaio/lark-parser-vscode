@@ -372,8 +372,4 @@ export class PythonEnvironment {
         this._useBundledPackages = true;
         return true;
     }
-
-    async remove(): Promise<void> {
-        // Pre-bundled at build time; retained temporarily until commands.ts is updated in Commit 2.4.
-    }
 }

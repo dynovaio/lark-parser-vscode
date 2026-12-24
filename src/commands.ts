@@ -1,8 +1,6 @@
 import * as vscode from 'vscode';
-import { extensionLogger, extensionOutputChannel } from './logger';
-import { LarkClient } from './language-server';
-import { PythonEnvironment } from './python';
 import { window } from 'vscode';
+import { extensionLogger, extensionOutputChannel } from './logger';
 
 export function registerShowLogsCommand(languageServerModule: string) {
     return vscode.commands.registerCommand(`${languageServerModule}.showLogs`, () => {
@@ -13,30 +11,30 @@ export function registerShowLogsCommand(languageServerModule: string) {
 export function registerRestartCommand(
     languageServerModule: string,
     languageServerName: string,
-    larkClient: LarkClient
+    onRestart: () => Promise<boolean>
 ) {
     return vscode.commands.registerCommand(`${languageServerModule}.restart`, async () => {
-        extensionLogger.log(`Restarting the ${languageServerName} Language Server...`);
-        await larkClient.stop();
-        await larkClient.initialize();
-        await larkClient.start();
-        vscode.window.showInformationMessage(`${languageServerName} Language Server restarted`);
-    });
-}
+        const enabled = vscode.workspace
+            .getConfiguration('lark')
+            .get<boolean>('server.enabled', true);
 
-export function registerRemoveCommand(
-    languageServerModule: string,
-    languageServerName: string,
-    environment: PythonEnvironment
-) {
-    return vscode.commands.registerCommand(
-        `${languageServerModule}.removeBundledEnvironment`,
-        async () => {
-            extensionLogger.log(`Removing bundled environment for ${languageServerName}...`);
-            await environment.remove();
-            vscode.window.showInformationMessage(`Bundled environment removed`);
+        if (!enabled) {
+            vscode.window.showWarningMessage(
+                `${languageServerName} Language Server is disabled in settings (lark.server.enabled).`
+            );
+            return;
         }
-    );
+
+        extensionLogger.log(`Restarting the ${languageServerName} Language Server...`);
+        const running = await onRestart();
+        if (running) {
+            vscode.window.showInformationMessage(`${languageServerName} Language Server restarted`);
+        } else {
+            vscode.window.showErrorMessage(
+                `${languageServerName} Language Server failed to start. Check "Lark: Show Logs" for details.`
+            );
+        }
+    });
 }
 
 export function registerRevealRangeCommand(languageServerModule: string) {
@@ -50,7 +48,7 @@ export function registerRevealRangeCommand(languageServerModule: string) {
                         range.start,
                         range.end
                     );
-                    window.activeTextEditor?.revealRange(
+                    window.activeTextEditor.revealRange(
                         range,
                         vscode.TextEditorRevealType.InCenterIfOutsideViewport
                     );
