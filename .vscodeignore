@@ -1,45 +1,45 @@
 .*
-.*/
-# Development files
-.vscode/**
-.vscode-test/**
+.*/**
+
+# TypeScript & Extension Development
 src/**
-.gitignore
-.yarnrc
-vsc-extension-quickstart.md
+out/**
+tests/**
+scripts/**
 **/tsconfig.json
 **/.eslintrc.json
+eslint.config.mjs
+esbuild.mjs
 **/*.map
 **/*.ts
-.nyc_output/**
-out/**
 
-# Node.js
+# Node.js & Lockfiles
 node_modules/**
+pnpm-lock.yaml
+pnpm-workspace.yaml
+package-lock.json
 
-# Python development
-.venv/**
-poetry.lock
-pyproject.toml
-scripts/**
-.pytest_cache/**
+# Documentation Portal (MyST / GitLab Pages) & Governance
+_site/**
+_static/**
+_build/**
+public/**
+docs/**
+myst.yml
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+
+# Python Bytecode & Build Wrappers (keep bundled/*.py and bundled/libs/**)
+bundled/libs/bin/**
 **/__pycache__/**
 **/*.pyc
 **/*.pyo
 **/*.pyd
-.coverage
-.coverage.*
-htmlcov/**
-.tox/**
-.cache/**
-.mypy_cache/**
 
-# System files
-.git/**
+# Reports, Packages & OS Metadata
 *.vsix
+*.xml
+*.json.bak
+release_notes.md
 .DS_Store
 Thumbs.db
-bundled/**
-eslint.config.mjs
-esbuild.mjs
-tests/**
