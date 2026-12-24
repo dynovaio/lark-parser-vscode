@@ -15,7 +15,11 @@
         "module": "lark-parser",
         "package": {
             "name": "lark-parser-language-server",
-            "version": "0.4.0"
+            "version": "0.5.0"
+        },
+        "formatterPackage": {
+            "name": "lark-parser-formatter",
+            "version": "0.2.0"
         }
     },
     "license": "Apache-2.0",
@@ -155,7 +159,8 @@
         }
     },
     "scripts": {
-        "vscode:prepublish": "pnpm run package",
+        "bundle:python": "node scripts/bundle-python.mjs",
+        "vscode:prepublish": "pnpm run bundle:python && pnpm run package",
         "compile": "pnpm run lint && node esbuild.mjs",
         "watch": "pnpm run --parallel \"/^watch:/\"",
         "watch:esbuild": "node esbuild.mjs --watch",
