@@ -76,6 +76,7 @@ function main() {
                 LIBS_DIR,
                 '--python-version',
                 '3.11',
+                '--refresh',
                 '--only-binary=:all:',
                 '--no-compile',
                 ...specs

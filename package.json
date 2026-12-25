@@ -17,11 +17,11 @@
         "module": "lark-parser",
         "package": {
             "name": "lark-parser-language-server",
-            "version": "0.5.0"
+            "version": "0.5.1"
         },
         "formatterPackage": {
             "name": "lark-parser-formatter",
-            "version": "0.2.0"
+            "version": "0.2.1"
         }
     },
     "license": "Apache-2.0",
