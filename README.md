@@ -8,6 +8,8 @@
 
 [![Lark Language][badge:language]][lark:homepage]
 [![Visual Studio Code][badge:tool]][vscode:homepage]
+[![Codacy Grade Badge][codacy:grade]][codacy:dashboard]
+[![Codacy Coverage Badge][codacy:coverage]][codacy:dashboard]
 [![GitLab Pipeline Status][repository:pipeline]][repository:commits]
 
 # Lark for Visual Studio Code
@@ -116,20 +118,24 @@ The Lark Parser community originally published syntax highlighting support in [L
 [repository:changelog]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/CHANGELOG.md
 [repository:contributing]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/CONTRIBUTING.md
 [repository:license]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/LICENSE
-[repository:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square
+[repository:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
 
 [docs:url]: https://softbutterfly.gitlab.io/open-source/lark-parser-vscode
 
 [vsm:extension]: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark-parser
-[vsm:badge:version]: https://img.shields.io/visual-studio-marketplace/v/dynova.vscode-lark-parser?style=flat-square&label=VS%20Marketplace
-[vsm:badge:installs]: https://img.shields.io/visual-studio-marketplace/i/dynova.vscode-lark-parser?style=flat-square
+[vsm:badge:version]: https://vsmarketplacebadges.dev/version-short/dynova.vscode-lark-parser.svg?label=VS%20Marketplace
+[vsm:badge:installs]: https://vsmarketplacebadges.dev/installs-short/dynova.vscode-lark-parser.svg
 
 [openvsx:extension]: https://open-vsx.org/extension/dynova/vscode-lark-parser
-[openvsx:badge:version]: https://img.shields.io/open-vsx/v/dynova/vscode-lark-parser?style=flat-square&label=Open%20VSX
-[openvsx:badge:downloads]: https://img.shields.io/open-vsx/dt/dynova/vscode-lark-parser?style=flat-square
+[openvsx:badge:version]: https://img.shields.io/open-vsx/v/dynova/vscode-lark-parser?label=Open%20VSX
+[openvsx:badge:downloads]: https://img.shields.io/open-vsx/dt/dynova/vscode-lark-parser
 
-[badge:language]: https://img.shields.io/badge/Language-Lark-blue.svg?style=flat-square
-[badge:tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg?style=flat-square
+[codacy:grade]: https://app.codacy.com/project/badge/Grade/dbab850f30e948a389f05c0126fddfd3
+[codacy:coverage]: https://app.codacy.com/project/badge/Coverage/dbab850f30e948a389f05c0126fddfd3
+[codacy:dashboard]: https://app.codacy.com/gl/softbutterfly/lark-parser-vscode/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_grade
+
+[badge:language]: https://img.shields.io/badge/Language-Lark-blue.svg
+[badge:tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg
 [lark:homepage]: https://github.com/lark-parser/lark
 [vscode:homepage]: https://code.visualstudio.com
 
