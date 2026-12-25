@@ -65,10 +65,77 @@ describe('CI/CD Coverage and JUnit Reporting Configuration', () => {
         }
     });
 
+    it('filters post-remap Istanbul coverage strictly to src/ TypeScript files excluding tests and .pnpm', () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-cov-filter-'));
+        try {
+            const sampleSrcFile = path.join(ROOT_DIR, 'src', 'semver.ts');
+            const sampleTestFile = path.join(ROOT_DIR, 'src', 'test', 'extension.test.ts');
+            const samplePnpmFile = path.join(
+                ROOT_DIR,
+                'node_modules',
+                '.pnpm',
+                'semver@7.8.6',
+                'index.js'
+            );
+
+            const makeEntry = (filePath: string) => ({
+                path: filePath,
+                statementMap: {
+                    '0': { start: { line: 1, column: 0 }, end: { line: 1, column: 10 } }
+                },
+                fnMap: {},
+                branchMap: {},
+                s: { '0': 1 },
+                f: {},
+                b: {}
+            });
+
+            const covJson = path.join(tmpDir, 'coverage-final.json');
+            const outDir = path.join(tmpDir, 'out-cov');
+            fs.writeFileSync(
+                covJson,
+                JSON.stringify({
+                    [sampleSrcFile]: makeEntry(sampleSrcFile),
+                    [sampleTestFile]: makeEntry(sampleTestFile),
+                    [samplePnpmFile]: makeEntry(samplePnpmFile)
+                }),
+                'utf8'
+            );
+
+            const scriptUrl = pathToFileURL(
+                path.join(ROOT_DIR, 'scripts', 'run-coverage.mjs')
+            ).toString();
+
+            const stdout = execFileSync(
+                process.execPath,
+                [
+                    '--input-type=module',
+                    '-e',
+                    `import { mergeAndEmitIstanbulReports } from ${JSON.stringify(scriptUrl)};` +
+                        `const count = mergeAndEmitIstanbulReports([${JSON.stringify(covJson)}], ${JSON.stringify(outDir)});` +
+                        'console.log("TRACKED=" + count);'
+                ],
+                { cwd: ROOT_DIR, encoding: 'utf8' }
+            );
+
+            assert.ok(stdout.includes('TRACKED=1'));
+            assert.ok(stdout.includes('All files'));
+            const coberturaXml = fs.readFileSync(
+                path.join(outDir, 'cobertura-coverage.xml'),
+                'utf8'
+            );
+            assert.ok(coberturaXml.includes('semver.ts'));
+            assert.strictEqual(coberturaXml.includes('extension.test.ts'), false);
+            assert.strictEqual(coberturaXml.includes('.pnpm'), false);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+        }
+    });
+
     it('aligns .vscode-test.mjs and .gitlab-ci.yml with root cobertura.xml and junit.xml reports', () => {
         const vscodeTestCfg = fs.readFileSync(path.join(ROOT_DIR, '.vscode-test.mjs'), 'utf8');
-        assert.ok(vscodeTestCfg.includes("'**/.pnpm/**'"));
-        assert.ok(vscodeTestCfg.includes("include: ['**/src/**']"));
+        assert.ok(vscodeTestCfg.includes("reporter: ['json']"));
+        assert.strictEqual(vscodeTestCfg.includes("include: ['**/src/**']"), false);
 
         const gitlabCi = fs.readFileSync(path.join(ROOT_DIR, '.gitlab-ci.yml'), 'utf8');
         assert.ok(gitlabCi.includes('junit: junit.xml'));

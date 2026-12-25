@@ -27,9 +27,8 @@ export default defineConfig({
     ],
     coverage: {
         includeAll: true,
-        include: ['**/src/**'],
         exclude: ['**/node_modules/**', '**/.pnpm/**', '**/test/**', '**/*.d.ts'],
-        reporter: ['text', 'lcov', 'cobertura'],
+        reporter: ['json'],
         output: './coverage'
     }
 });
