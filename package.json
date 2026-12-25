@@ -1,6 +1,6 @@
 {
     "name": "vscode-lark-parser",
-    "displayName": "Lark",
+    "displayName": "Lark (DEV)",
     "description": "Language support for Lark grammar files",
     "version": "0.5.0",
     "publisher": "dynova",
@@ -25,9 +25,9 @@
         }
     },
     "license": "Apache-2.0",
-    "icon": "images/_lark_extension_icon.png",
+    "icon": "images/_lark_extension_icon_dev.png",
     "galleryBanner": {
-        "color": "#f3f4f6",
+        "color": "#fef3c7",
         "theme": "light"
     },
     "repository": {
@@ -156,13 +156,16 @@
         }
     },
     "scripts": {
+        "branding:dev": "node scripts/set-branding.mjs dev",
+        "branding:prod": "node scripts/set-branding.mjs prod",
         "bundle:python": "node scripts/bundle-python.mjs",
         "compile": "pnpm run lint && node esbuild.mjs",
         "watch": "pnpm run --parallel \"/^watch:/\"",
         "watch:esbuild": "node esbuild.mjs --watch",
         "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
         "package": "pnpm run lint && node esbuild.mjs --production",
-        "vsix:package": "pnpm run bundle:python && pnpm run package && vsce package --no-dependencies",
+        "vsix:package": "node scripts/package-vsix.mjs",
+        "vsix:package:prerelease": "node scripts/package-vsix.mjs --pre-release",
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p . -w --outDir out",
         "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",

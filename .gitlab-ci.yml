@@ -120,10 +120,13 @@ package:dev:
   script:
     - DEV_VERSION="${NEXT_VERSION}-dev.${CI_PIPELINE_IID}"
     - node scripts/set-version.mjs "${DEV_VERSION}"
+    - node scripts/set-branding.mjs prod
+    - node scripts/set-branding.mjs --verify=prod
     - pnpm run bundle:python
     - pnpm run package
     - mkdir -p dist-vsix
     - pnpm exec vsce package --no-dependencies --pre-release --gitlabBranch develop -o "dist-vsix/vscode-lark-parser-${DEV_VERSION}.vsix"
+    - node scripts/set-branding.mjs --verify-vsix="dist-vsix/vscode-lark-parser-${DEV_VERSION}.vsix" --channel=prod
     - echo "DEV_VERSION=${DEV_VERSION}" > dev-package.env
   artifacts:
     paths:
@@ -147,10 +150,13 @@ package:validate:
     - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
     - *pnpm_setup
   script:
+    - node scripts/set-branding.mjs prod
+    - node scripts/set-branding.mjs --verify=prod
     - pnpm run bundle:python
     - pnpm run package
     - mkdir -p dist-vsix
     - pnpm exec vsce package --no-dependencies --gitlabBranch "${CI_COMMIT_REF_NAME}" -o "dist-vsix/vscode-lark-parser-validate.vsix"
+    - node scripts/set-branding.mjs --verify-vsix="dist-vsix/vscode-lark-parser-validate.vsix" --channel=prod
   rules:
     - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
       when: never
@@ -175,10 +181,13 @@ package:tag:
         echo "Error: package.json version ($PKG_VERSION) does not match tag ($CI_COMMIT_TAG)."
         exit 1
       fi
+    - node scripts/set-branding.mjs prod
+    - node scripts/set-branding.mjs --verify=prod
     - pnpm run bundle:python
     - pnpm run package
     - mkdir -p dist-vsix
     - pnpm exec vsce package --no-dependencies --gitlabBranch "${CI_COMMIT_TAG}" -o "dist-vsix/vscode-lark-parser-${VERSION}.vsix"
+    - node scripts/set-branding.mjs --verify-vsix="dist-vsix/vscode-lark-parser-${VERSION}.vsix" --channel=prod
     - echo "VERSION=${VERSION}" > release.env
     - node scripts/extract-release-notes.mjs "${CI_COMMIT_TAG}"
   artifacts:

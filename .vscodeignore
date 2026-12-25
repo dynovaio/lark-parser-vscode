@@ -36,6 +36,9 @@ bundled/libs/bin/**
 **/*.pyo
 **/*.pyd
 
+# Development-only Branding Assets
+images/_lark_extension_icon_dev.png
+
 # Reports, Packages & OS Metadata
 coverage/**
 *.vsix
