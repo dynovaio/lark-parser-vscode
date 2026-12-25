@@ -4,11 +4,7 @@ import {
     registerRevealRangeCommand,
     registerShowLogsCommand
 } from './commands';
-import {
-    registerClearViewDisposable,
-    registerPopulateViewDisposable,
-    registerRequestSymbolsDisposable
-} from './disposables';
+import { registerPopulateViewDisposable, registerSymbolViewsSyncDisposable } from './disposables';
 import { LarkClient } from './language-server';
 import { extensionLogger, extensionOutputChannel, extensionTraceOutputChannel } from './logger';
 import { LarkFallbackFormattingController } from './providers/LarkFallbackFormattingProvider';
@@ -31,22 +27,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const pythonInterpreter = new PythonInterpreter(pythonExtension);
     const pythonEnvironment = new PythonEnvironment(context, pythonInterpreter);
 
-    const larkTerminalProvider = new LarkTerminalProvider(
-        vscode.window.activeTextEditor?.document!
-    );
+    const initialDocument = vscode.window.activeTextEditor?.document;
+
+    const larkTerminalProvider = new LarkTerminalProvider(context.extensionUri, initialDocument);
     const populateTerminalViewDisposable = registerPopulateViewDisposable<LarkTerminal>(
         'lark.terminals',
         larkTerminalProvider
     );
-    const clearTerminalViewDisposable =
-        registerClearViewDisposable<LarkTerminal>(larkTerminalProvider);
 
-    const larkRuleProvider = new LarkRuleProvider(vscode.window.activeTextEditor?.document!);
+    const larkRuleProvider = new LarkRuleProvider(context.extensionUri, initialDocument);
     const populateRuleViewDisposable = registerPopulateViewDisposable<LarkRule>(
         'lark.rules',
         larkRuleProvider
     );
-    const clearRuleViewDisposable = registerClearViewDisposable<LarkRule>(larkRuleProvider);
 
     const client = new LarkClient(
         context,
@@ -72,6 +65,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const clientStateDisposable = client.onDidChangeRunningState((isRunning) => {
         fallbackFormatter.setActive(!isRunning);
     });
+
+    const symbolViewsSyncDisposable = registerSymbolViewsSyncDisposable(
+        client,
+        larkRuleProvider,
+        larkTerminalProvider
+    );
 
     let lifecycleChain: Promise<void> = Promise.resolve();
     const enqueueLifecycleTask = <T>(task: () => Promise<T>): Promise<T> => {
@@ -102,8 +101,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     );
     const revealRangeCommand = registerRevealRangeCommand(languageServerModule);
 
-    const documentSymbolsDisposable = registerRequestSymbolsDisposable(client);
-
     const configurationDisposable = vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('lark.server')) {
             void reloadLanguageServer('lark.server configuration changed');
@@ -114,14 +111,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         client,
         fallbackFormatter,
         clientStateDisposable,
+        larkTerminalProvider,
+        larkRuleProvider,
+        populateTerminalViewDisposable,
+        populateRuleViewDisposable,
+        symbolViewsSyncDisposable,
         showLogsCommand,
         restartCommand,
         revealRangeCommand,
-        populateTerminalViewDisposable,
-        clearTerminalViewDisposable,
-        populateRuleViewDisposable,
-        clearRuleViewDisposable,
-        documentSymbolsDisposable,
         configurationDisposable
     );
 

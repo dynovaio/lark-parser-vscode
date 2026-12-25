@@ -1,27 +1,25 @@
 import {
-    TreeDataProvider,
-    TreeItem,
-    EventEmitter,
-    TextDocument,
-    ProviderResult,
+    Disposable,
+    DocumentSymbol,
     Event,
+    EventEmitter,
+    ProviderResult,
     SymbolInformation,
-    DocumentSymbol
+    TextDocument,
+    TreeDataProvider,
+    TreeItem
 } from 'vscode';
 import { getLanguageInfo } from '../settings';
-import { extensionLogger } from '../logger';
 
 export abstract class LarkTreeDataProvider<T extends TreeItem>
-    implements TreeDataProvider<TreeItem>
+    implements TreeDataProvider<T>, Disposable
 {
     protected children: T[] = [];
 
-    private _onDidChangeTreeData: EventEmitter<T | undefined | void> = new EventEmitter<
-        T | undefined | void
-    >();
+    private readonly _onDidChangeTreeData = new EventEmitter<T | undefined | void>();
     readonly onDidChangeTreeData: Event<T | undefined | void> = this._onDidChangeTreeData.event;
 
-    constructor(protected document: TextDocument) {}
+    constructor(protected document?: TextDocument) {}
 
     refresh(): void {
         this._onDidChangeTreeData.fire();
@@ -32,13 +30,11 @@ export abstract class LarkTreeDataProvider<T extends TreeItem>
     }
 
     getChildren(element?: T): ProviderResult<T[]> {
-        return new Promise((resolve) => {
-            if (element) {
-                resolve([]);
-            } else {
-                resolve(this.children);
-            }
-        });
+        if (element) {
+            return [];
+        }
+
+        return this.children;
     }
 
     setChildren(children: T[]): void {
@@ -46,13 +42,23 @@ export abstract class LarkTreeDataProvider<T extends TreeItem>
         this.refresh();
     }
 
-    async clearChildren(document?: TextDocument): Promise<void> {
+    clear(): void {
+        this.document = undefined;
+        if (this.children.length > 0) {
+            this.setChildren([]);
+        }
+    }
+
+    clearChildren(document?: TextDocument): void {
         const { id: languageId } = getLanguageInfo();
 
         if (!document || document.languageId !== languageId) {
-            extensionLogger.log('Clearing children as no valid document is provided.');
-            this.setChildren([]);
+            this.clear();
         }
+    }
+
+    dispose(): void {
+        this._onDidChangeTreeData.dispose();
     }
 
     abstract captureChildren(
