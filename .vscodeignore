@@ -37,6 +37,7 @@ bundled/libs/bin/**
 **/*.pyd
 
 # Reports, Packages & OS Metadata
+coverage/**
 *.vsix
 *.xml
 *.json.bak
