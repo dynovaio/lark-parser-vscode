@@ -169,6 +169,9 @@
         "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
         "check-types": "tsc --noEmit",
         "lint": "eslint src",
+        "lint:docs": "markdownlint-cli2 \"README.md\" \"CONTRIBUTING.md\" \"CODE_OF_CONDUCT.md\" \"docs/**/*.md\"",
+        "docs:build": "node scripts/run-myst.mjs build --html",
+        "docs:start": "node scripts/run-myst.mjs start",
         "test:unit": "pnpm run compile-tests && node --test out/test/unit/*.test.js",
         "test:e2e": "vscode-test",
         "test": "pnpm run test:unit && pnpm run test:e2e",
@@ -185,6 +188,8 @@
         "@vscode/vsce": "^3.6.0",
         "esbuild": "^0.25.10",
         "eslint": "^9.36.0",
+        "markdownlint-cli2": "^0.25.0",
+        "mystmd": "^1.15.0",
         "typescript": "^5.9.2"
     },
     "dependencies": {
