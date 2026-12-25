@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.5.0 (2026-12-25)
+
+### Bug Fixes
+
+- **build**: emit TypeScript runtime helpers and normalize src rootDir for tests
+- **views**: synchronize rule and terminal tree views without token leaks
+- **lsp**: resolve workspace root cwd and track client lifecycle state
+- **manifest**: migrate metadata to GitLab and harden extension contributions
+
+### Code Refactoring
+
+- **python**: require Python 3.11+ and migrate version checks to async execFile
+
+### Features
+
+- **syntax**: align TextMate grammar and language config with Lark formatter and LSP
+- **extension**: react to configuration and Python environment changes
+- **formatter**: add fallback formatting provider for full document and range
+
 ## v0.4.0 (2025-10-29)
 
 ### Added
