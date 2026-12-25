@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lark for Visual Studio Code - Documentation</title>
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/png" href="https://opensource.dynova.io/images/favicon/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="https://opensource.dynova.io/images/favicon/favicon.svg" />
+    <link rel="shortcut icon" href="https://opensource.dynova.io/images/favicon/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="https://opensource.dynova.io/images/favicon/apple-touch-icon.png" />
+    <link rel="manifest" href="https://opensource.dynova.io/images/favicon/site.webmanifest" />
+
+    <style>
+        :root {
+            --color-dynova-black: #000000;
+            --color-dynova-white: #ffffff;
+            --color-dynova-violet: #712fff;
+            --color-dynova-green: #58fc9a;
+            --color-dynova-blue: #0047ff;
+            --font-sans: "Gilroy", system-ui, sans-serif;
+        }
+
+        @font-face {
+            font-family: "Gilroy";
+            src: url("https://opensource.dynova.io/fonts/Gilroy-Regular.ttf") format("truetype");
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: "Gilroy";
+            src: url("https://opensource.dynova.io/fonts/Gilroy-Medium.ttf") format("truetype");
+            font-weight: 500;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: "Gilroy";
+            src: url("https://opensource.dynova.io/fonts/Gilroy-SemiBold.ttf") format("truetype");
+            font-weight: 600;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: "Gilroy";
+            src: url("https://opensource.dynova.io/fonts/Gilroy-Bold.ttf") format("truetype");
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-sans);
+            line-height: 1.6;
+            color: var(--color-dynova-white);
+            background-color: var(--color-dynova-black);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .bg-dynova-gradient {
+            background: linear-gradient(
+                135deg,
+                var(--color-dynova-violet) 0%,
+                var(--color-dynova-blue) 50%,
+                var(--color-dynova-green) 100%
+            );
+        }
+
+        .text-dynova-gradient {
+            background: linear-gradient(
+                135deg,
+                var(--color-dynova-violet) 0%,
+                var(--color-dynova-blue) 50%,
+                var(--color-dynova-green) 100%
+            );
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            max-width: 800px;
+            width: 100%;
+            padding: 40px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Gradient border top for the card */
+        .container::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+            border-radius: 16px 16px 0 0;
+            background: linear-gradient(
+                135deg,
+                var(--color-dynova-violet) 0%,
+                var(--color-dynova-blue) 50%,
+                var(--color-dynova-green) 100%
+            );
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+
+        .subtitle {
+            color: #a0aec0;
+            margin-bottom: 40px;
+            font-size: 1.1rem;
+        }
+
+        .version-section { margin-bottom: 30px; }
+
+        .version-section h2 {
+            color: #e2e8f0;
+            font-size: 1.3rem;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-weight: 600;
+        }
+
+        .version-list { list-style: none; }
+
+        .version-item { margin-bottom: 12px; }
+
+        .version-link {
+            display: flex;
+            align-items: center;
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            text-decoration: none;
+            color: var(--color-dynova-white);
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .version-link:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateX(5px);
+        }
+
+        .version-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-right: 15px;
+        }
+
+        .badge-dev { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-stable { background: rgba(88, 252, 154, 0.2); color: var(--color-dynova-green); border: 1px solid rgba(88, 252, 154, 0.3); }
+        .badge-version { background: rgba(0, 71, 255, 0.2); color: #93c5fd; border: 1px solid rgba(0, 71, 255, 0.3); }
+
+        .version-name { flex: 1; font-weight: 500; }
+
+        .version-arrow { color: #a0aec0; font-size: 1.2rem; transition: color 0.3s ease; }
+        .version-link:hover .version-arrow { color: var(--color-dynova-white); }
+
+        .footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+            color: #a0aec0;
+            font-size: 0.9rem;
+        }
+
+        .footer a {
+            color: var(--color-dynova-white);
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.2s ease;
+        }
+
+        .footer a:hover {
+            color: var(--color-dynova-green);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 Lark for Visual Studio Code</h1>
+        <p class="subtitle">Select the documentation version</p>
+
+        <div class="version-section">
+            <h2>Main Versions</h2>
+            <ul class="version-list">
+<!-- MAIN_VERSIONS -->
+            </ul>
+        </div>
+<!-- TAGGED_VERSIONS_SECTION -->
+        <div class="footer">
+            <p>Built with ❤️ by <a href="https://dynova.io" target="_blank" class="text-dynova-gradient">Dynova</a></p>
+        </div>
+    </div>
+</body>
+</html>
