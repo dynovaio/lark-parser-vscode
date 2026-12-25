@@ -166,10 +166,13 @@
         "vsix:package": "vsce package --no-dependencies",
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p . -w --outDir out",
-        "pretest": "pnpm run compile-tests && pnpm run compile",
+        "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
         "check-types": "tsc --noEmit",
         "lint": "eslint src",
-        "test": "vscode-test"
+        "test:unit": "pnpm run compile-tests && node --test out/test/unit/*.test.js",
+        "test:e2e": "vscode-test",
+        "test": "pnpm run test:unit && pnpm run test:e2e",
+        "coverage": "pnpm run test:unit && vscode-test --coverage"
     },
     "devDependencies": {
         "@types/mocha": "^10.0.10",
