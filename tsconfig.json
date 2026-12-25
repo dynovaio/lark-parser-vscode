@@ -4,14 +4,11 @@
         "strict": true,
         "allowUnreachableCode": false,
         "allowUnusedLabels": false,
-        // "exactOptionalPropertyTypes": true,
         "noFallthroughCasesInSwitch": true,
         "noImplicitOverride": true,
         "noImplicitReturns": true,
         "noPropertyAccessFromIndexSignature": false,
-        // "noUncheckedIndexedAccess": true,
         "noUnusedLocals": true,
-        // "noUnusedParameters": true,
         // Modules
         "allowArbitraryExtensions": false,
         "allowImportingTsExtensions": false,
@@ -20,16 +17,13 @@
         "resolveJsonModule": true,
         "resolvePackageJsonExports": true,
         "resolvePackageJsonImports": true,
-        "rootDirs": [
-            "src",
-            "tests"
-        ],
+        "rootDir": "src",
         // Emit
         "declaration": true,
         "declarationMap": true,
         "importHelpers": false,
         "newLine": "lf",
-        "noEmitHelpers": true,
+        "noEmitHelpers": false,
         "outDir": "out",
         "removeComments": false,
         "sourceMap": true,
@@ -49,14 +43,12 @@
         "moduleDetection": "force"
     },
     "include": [
-        "src/**/*",
-        "tests/**/*"
+        "src/**/*"
     ],
     "exclude": [
         "node_modules/**/*",
         "out/**/*",
         "dist/**/*",
-        ".temporary-tests/**/*",
-        "src/worker.ts"
+        ".temporary-tests/**/*"
     ]
 }

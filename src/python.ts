@@ -8,14 +8,19 @@ import { PythonExtension as VsCodePythonExtension } from '@vscode/python-extensi
 import { extensionLogger } from './logger';
 import {
     PYTHON_VERSION,
-    PYTHON_MAJOR,
-    PYTHON_MINOR,
     PYTHON_EXTENSION_ID,
     PYTHON_EXTENSION_TIMEOUT,
     PYTHON_COMMAND_TIMEOUT,
     PYTHON_CANDIDATES
 } from './constants';
+import {
+    isSemverCompatible,
+    isSupportedPythonVersionTuple,
+    parseSemverTuple
+} from './semver';
 import { getLanguageServerInfo } from './settings';
+
+export { isSemverCompatible, isSupportedPythonVersionTuple, parseSemverTuple };
 
 const execFileAsync = promisify(execFile);
 
@@ -35,37 +40,6 @@ const METADATA_CHECK_SNIPPET = [
 export interface IInterpreterDetails {
     path: string;
     resource?: Uri;
-}
-
-export function parseSemverTuple(version: string): [number, number, number] | undefined {
-    const match = version.trim().match(/^(\d+)\.(\d+)\.(\d+)/);
-    if (!match) {
-        return undefined;
-    }
-
-    return [parseInt(match[1], 10), parseInt(match[2], 10), parseInt(match[3], 10)];
-}
-
-export function isSemverCompatible(detected: string, required: string): boolean {
-    const det = parseSemverTuple(detected);
-    const req = parseSemverTuple(required);
-
-    if (!det || !req) {
-        return false;
-    }
-
-    const [dMaj, dMin, dPat] = det;
-    const [rMaj, rMin, rPat] = req;
-
-    if (dMaj !== rMaj) {
-        return false;
-    }
-
-    return dMin > rMin || (dMin === rMin && dPat >= rPat);
-}
-
-export function isSupportedPythonVersionTuple(major: number, minor: number): boolean {
-    return major > PYTHON_MAJOR || (major === PYTHON_MAJOR && minor >= PYTHON_MINOR);
 }
 
 async function runPythonCommand(pythonPath: string, args: string[]): Promise<string> {
