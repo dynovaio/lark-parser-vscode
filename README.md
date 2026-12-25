@@ -1,168 +1,143 @@
-[![Community-Project][dynova-banner-community]][dynova-homepage]
+[![Community-Project][repository:banner]][dynova:homepage]
 
-[![Lark][badge-language]][repository]
-[![Visual Studio Code][badge-tool]][repository]
-[![Apache 2 License][badge-license]][repository]
-[![Visual Studio Marketplace][vsm-version]][repository]
-[![Visual Studio Marketplace][vsm-installs]][repository]
+[![Visual Studio Marketplace Version][vsm:badge:version]][vsm:extension]
+[![Visual Studio Marketplace Installs][vsm:badge:installs]][vsm:extension]
+[![Open VSX Version][openvsx:badge:version]][openvsx:extension]
+[![Open VSX Downloads][openvsx:badge:downloads]][openvsx:extension]
+[![Apache 2.0 License][repository:badge:license]][repository:license]
+
+[![Lark Language][badge:language]][lark:homepage]
+[![Visual Studio Code][badge:tool]][vscode:homepage]
+[![GitLab Pipeline Status][repository:pipeline]][repository:commits]
 
 # Lark for Visual Studio Code
 
-The VS Code Lark Parser extension provides rich language support for Lark grammar files.
+**Rich language support, LSP intelligence, and CST formatting for Lark grammar files in Visual Studio Code.**
 
-![Lark Syntax Highlighting][repository-example-1]
-![Lark Syntax Highlighting][repository-example-2]
+The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brings complete IDE capabilities to [Lark][lark:homepage] grammar files (`.lark`), combining instant TextMate syntax highlighting with semantic analysis powered by [`lark-parser-language-server`][lsp:repository] and deterministic Concrete Syntax Tree (CST) formatting powered by [`lark-parser-formatter`][formatter:repository].
+
+![Lark Syntax Highlighting and Diagnostics][docs:sample:1]
+
+![Lark Views and Navigation][docs:sample:2]
 
 ## ✨ Features
 
--   ✅ **Syntax Highlighting**: Complete TextMate grammar for Lark files
-
-    -   Rule definitions (lowercase identifiers)
-    -   Terminal definitions (UPPERCASE identifiers)
-    -   Directives (`%import`, `%ignore`, `%declare`, `%override`, `%extend`)
-    -   Operators (`?`, `*`, `+`, `|`, `->`, `!`, ...)
-    -   Comments (`//` and `#`)
-    -   Number, Strings and regex literals
-    -   Priority specifications
-
--   ✅ **Language Server Protocol (LSP)**: Full intellisense support
-
-    -   **Diagnostics**: Real-time syntax error detection and validation
-    -   **Code Completion**: Intelligent suggestions for rules, terminals, and
-        keywords
-    -   **Hover Information**: Documentation and symbol information on hover
-    -   **Go to Definition**: Navigate to rule and terminal definitions
-    -   **Find References**: Locate all usages of symbols across your grammar
-    -   **Document Symbols**: Outline view showing all rules and terminals
-    -   **Semantic Analysis**: Advanced grammar validation and error reporting
-
--   ✅ **Markdown Integration**: Lark code blocks in Markdown files
--   ✅ **Custom Icons**: Dedicated file icons for `.lark` files
--   ✅ **Configuration**: Customizable language server settings
-
--   ✅ **Views & Providers**: Tree views for improved workspace navigation
-
-    -   **Terminals** and **Rules** views provide quick access to terminal and rule definitions
-    -   Providers are implemented via a generic `LarkTreeDataProvider` with specialized `LarkTerminalProvider` and `LarkRuleProvider`
-    -   View container and custom icons are included for better discoverability
-
--   ✅ **Formatting**: Document formatting support via the Lark Language Server
-
-    -   Use the built-in "Format Document" command (Shift+Alt+F) or enable format-on-save in VS Code
-    -   Formatting is provided by the language server (LSP) and requires the bundled or installed server to implement the formatting handlers
-
-## 📦 Installation
-
-1. Open Visual Studio Code.
-2. Go to the Extensions view by clicking on the Extensions icon in the Activity
-   Bar on the side of the window or by pressing `Ctrl+Shift+X`.
-3. Search for "Lark".
-4. Click on the "Install" button for the extension named "Lark"
-   [[↗][dynova.vscode-lark]] by Dynova [[↗][dynova-homepage]].
-5. Once installed, you can start using Lark syntax highlighting and intellisense in your `.lark` files.
+- **Complete Syntax Highlighting**: Full TextMate grammar for `.lark` files and embedded ```` ```lark ```` fenced code blocks in Markdown:
+  - Rule definitions (with `?`, `!`, `!?`, `?!` modifiers and `{...}` template parameters)
+  - Terminal definitions (including template parameters and numeric priorities)
+  - Directives (`%import` with relative multi-dot paths `..module`, `%ignore`, `%declare` for terminals and abstract rules, `%override`, `%extend`)
+  - Both `//` and `#` comment styles, including comments between multiline `|` alternatives
+  - Case-insensitive strings (`"..."i`), regular expressions (`/.../[imslux]`), character ranges (`"a".."z"`), repetition bounds (`~ 1..3`), and backslash line continuations
+- **Language Server Protocol (LSP) Intelligence**:
+  - Real-time syntax and semantic diagnostics (undefined symbols, duplicate definitions, grammar validation)
+  - Context-aware autocompletion for rules, terminals, and directives
+  - Rich Markdown hover previews with formatted rule and terminal definitions
+  - Go to Definition, Find References, and Document Outline symbols
+- **Dedicated Activity Bar Views**:
+  - **Rules** and **Terminals** tree views in the Lark sidebar for instant overview and one-click navigation across large grammars
+- **Dual-Mode CST Formatting**:
+  - Full-document (*Format Document*) and selection (*Format Selection*) formatting with comment preservation, colon alignment, and `%import` grouping/collapsing
+  - Automatic fallback to the bundled formatter whenever the Language Server is disabled (`lark.server.enabled: false`) or unavailable
+  - Zero-config project discovery via `.lark-formatter.toml` or `[tool.lark.format]` in `pyproject.toml`
 
 ## 🛠️ Requirements
 
--   **Python 3.9+**: Required for the language server
+- **Visual Studio Code `1.93.0` or higher** (or any Open VSX compatible editor such as VSCodium, Cursor, or Windsurf)
+- **Python `3.11` or higher** available on your machine (via `lark.server.pythonPath`, the official VS Code Python extension, or system `PATH`)
 
-The extension automatically uses its bundled dependencies and doesn't require Poetry or a virtual environment setup. For development, Poetry is recommended but not required for end users.
+All required Python libraries (`lark-parser-language-server` `0.5.1` and `lark-parser-formatter` `0.2.1`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
 
-Note: The extension can either use the bundled Python environment shipped with the extension or a user-specified Python interpreter (see Configuration). A new command is available to remove the bundled environment if you need a clean re-installation.
+## 📦 Installation
 
-## ⚙️ Configuration
+### From Visual Studio Marketplace
 
-Optional settings you can add to your `settings.json`:
+1. Open Visual Studio Code and navigate to the **Extensions** view (`Ctrl+Shift+X` / `Cmd+Shift+X`).
+2. Search for **`dynova.vscode-lark-parser`** (*Lark* by *Dynova*).
+3. Click **Install** (or install directly from the [Visual Studio Marketplace ↗][vsm:extension]).
+
+### From Open VSX Registry
+
+Install **`dynova.vscode-lark-parser`** from your editor's built-in Extensions panel or directly from [Open VSX Registry ↗][openvsx:extension].
+
+## ⚙️ Quick Configuration
+
+Extension settings in VS Code `settings.json`:
 
 ```json
 {
-    "files.associations": {
-        "*.lark": "lark"
-    },
     "lark.server.enabled": true,
-    "lark.server.pythonPath": "pythonPath",
-    "lark.server.arguments": ["--log-level", "INFO"],
+    "lark.server.pythonPath": "",
+    "lark.server.arguments": [],
     "lark.server.trace": "off"
 }
 ```
 
-**Server Resolution Order:**
+Formatting style rules are configured at the project level in **`.lark-formatter.toml`** or **`pyproject.toml`** (`[tool.lark.format]`) so your CLI, CI pipelines, and editor always produce identical output:
 
-1. **Custom path**: If `lark.server.pythonPath` is configured, uses that executable
-2. **Python extension environment**: If the official Python extension is installed, uses its selected interpreter
+```toml
+# .lark-formatter.toml
+align_colons  = "trailing"
+indent_width  = 4
+column_limit  = 80
+comment_style = "//"
+group_imports = true
+```
 
-3. **System Python**: Final fallback to system Python with source path
+## 📚 Documentation
 
-**Language server resolution order:**
-
-1. **Installed language server**: Checks if a language server is installed in the specified Python environment with a supported version.
-2. **Bundled server**: Uses the bundled Python environment.
-
-Important configuration notes:
-
--   `lark.server.pythonPath`: Set a custom Python executable to run the language server. If unset, the extension will prefer the Python extension's interpreter (if present) or fall back to system Python.
--   `lark.server.trace`: Controls server tracing (off/messages/verbose).
--   Formatting: formatting is exposed via the language server; no additional client configuration is required beyond enabling the server.
-
-New commands available in the Command Palette:
-
--   `Lark: Show Logs` — Open the extension output channel for troubleshooting
--   `Lark: Restart Language Server` — Restart the language server process
--   `Lark: Remove Bundled Environment` — Remove the bundled Python environment so the extension can reinstall it cleanly
-
-Views and how to use them:
-
--   Open the Explorer side bar and look for the "Lark" view container. Inside it you'll find the "Terminals" and "Rules" views which show symbols discovered by the language server. Use the context menu on entries to reveal ranges or perform registered commands.
-
-Virtual workspace support:
-
--   The extension detects virtual workspaces (for example, GitHub Codespaces or remote editors) and adjusts the document selector to include non-file schemes so language features remain available.
+Full user guides covering all features, commands, Python resolution rules, and `.lark-formatter.toml` options are available on our [documentation portal ↗][docs:url].
 
 ## 📝 Release Notes
 
-All changes are listed in our [change log ↗][changelog].
+All notable changes across releases are documented in our [change log ↗][repository:changelog].
 
 ## 🤝 Contributing
 
-Contributions are greatly appreciated. Check the [contribution guidelines ↗][contributing] for more information.
-
-Please fork this repository and open a pull request to make grammar tweaks, add support for other subgrammars etc.
+Contributions, bug reports, and feature requests are welcome! Check our [contribution guidelines ↗][repository:contributing] and [open issues ↗][repository:issues] to get started.
 
 ## 👥 Contributors
 
-See the list of contributors in our [contributors page ↗][contributors].
+See the list of contributors on our [contributors page ↗][repository:contributors].
 
 ## 📜 License
 
-This project is licensed under the terms of the Apache-2.0 license. See the
-[LICENSE ↗][license] file.
+This project is licensed under the Apache-2.0 License. See the [LICENSE ↗][repository:license] file for details.
 
 ## ⚠️ Disclaimer
 
-The Lark Parser team already provides an extension for Visual Studio Code that
-includes syntax highlighting as part of the
-[Lark grammar syntax support ↗][dirk-thomas.vscode-lark] published in their
-github organization [Lark Parser ↗][github-lark-parser], gently provided by
-[Dirk Thomas][github-dirk-thomas].
+The Lark Parser community originally published syntax highlighting support in [Lark grammar syntax support ↗][upstream:marketplace] under the [Lark Parser GitHub organization ↗][upstream:github], initially authored by [Dirk Thomas ↗][upstream:author]. This extension builds upon that foundation and is independently maintained and expanded with full LSP and formatting support by [Dynova ↗][dynova:homepage] as an open-source community project.
 
-This extension is based on the same grammar but is actively maintained
-independently by [Dynova ↗][dynova-homepage] as an open source project.
+[dynova:homepage]: https://dynova.io
+[repository:banner]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
+[repository:pipeline]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/badges/master/pipeline.svg
+[repository:commits]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/commits/master
+[repository:issues]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/issues
+[repository:contributors]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/graphs/develop
+[repository:changelog]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/CHANGELOG.md
+[repository:contributing]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/CONTRIBUTING.md
+[repository:license]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/LICENSE
+[repository:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square
 
-[dynova-homepage]: https://dynova.io
-[dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
-[vsm-version]: https://img.shields.io/visual-studio-marketplace/v/dynova.vscode-lark-parser?maxAge=2592000&style=flat-square
-[vsm-installs]: https://img.shields.io/visual-studio-marketplace/i/dynova.vscode-lark-parser?maxAge=2592000&style=flat-square
-[badge-license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?maxAge=2592000&style=flat-square
-[badge-language]: https://img.shields.io/badge/Language-Lark-blue.svg?maxAge=2592000&style=flat-square
-[badge-tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg?maxAge=2592000&style=flat-square
-[repository]: https://github.com/dynovaio/lark-parser-vscode
-[repository-example-1]: https://github.com/dynovaio/lark-parser-vscode/raw/develop/images/_lark_feature_sample_1.png
-[repository-example-2]: https://github.com/dynovaio/lark-parser-vscode/raw/develop/images/_lark_feature_sample_2.png
-[dynova.vscode-lark]: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark
-[contributing]: https://github.com/dynovaio/lark-parser-vscode/blob/develop/CONTRIBUTING.md
-[changelog]: https://github.com/dynovaio/lark-parser-vscode/blob/develop/CHANGELOG.md
-[contributors]: https://github.com/dynovaio/lark-parser-vscode/graphs/contributors
-[license]: https://github.com/dynovaio/lark-parser-vscode/blob/develop/LICENSE
-[dirk-thomas.vscode-lark]: https://marketplace.visualstudio.com/items?itemName=dirk-thomas.vscode-lark
-[github-lark-parser]: https://github.com/lark-parser/vscode-lark
-[github-dirk-thomas]: https://github.com/dirk-thomas
-[github-lark-parser-language-server]: https://github.com/dynovaio/lark-parser-language-server
+[docs:url]: https://softbutterfly.gitlab.io/open-source/lark-parser-vscode
+[docs:sample:1]: ./images/_lark_feature_sample_1.png
+[docs:sample:2]: ./images/_lark_feature_sample_2.png
+
+[vsm:extension]: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark-parser
+[vsm:badge:version]: https://img.shields.io/visual-studio-marketplace/v/dynova.vscode-lark-parser?style=flat-square&label=VS%20Marketplace
+[vsm:badge:installs]: https://img.shields.io/visual-studio-marketplace/i/dynova.vscode-lark-parser?style=flat-square
+
+[openvsx:extension]: https://open-vsx.org/extension/dynova/vscode-lark-parser
+[openvsx:badge:version]: https://img.shields.io/open-vsx/v/dynova/vscode-lark-parser?style=flat-square&label=Open%20VSX
+[openvsx:badge:downloads]: https://img.shields.io/open-vsx/dt/dynova/vscode-lark-parser?style=flat-square
+
+[badge:language]: https://img.shields.io/badge/Language-Lark-blue.svg?style=flat-square
+[badge:tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg?style=flat-square
+[lark:homepage]: https://github.com/lark-parser/lark
+[vscode:homepage]: https://code.visualstudio.com
+
+[lsp:repository]: https://gitlab.com/softbutterfly/open-source/lark-parser-language-server
+[formatter:repository]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter
+
+[upstream:marketplace]: https://marketplace.visualstudio.com/items?itemName=dirk-thomas.vscode-lark
+[upstream:github]: https://github.com/lark-parser/vscode-lark
+[upstream:author]: https://github.com/dirk-thomas

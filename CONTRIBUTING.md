@@ -1,70 +1,89 @@
-# How to contribute to this project
+# Contributing to Lark for Visual Studio Code
 
-> If you are interested in contributing to the development and maintenance of
-> this package, it is recommended that you use [nvm] for node version
-> management.
+Thank you for your interest in contributing to **Lark for Visual Studio Code**! This guide covers setting up your local development environment, running the test suites, building the documentation portal, and submitting merge requests.
 
-## 🚀 Development
+## 🚀 Development Environment
 
 ### Prerequisites
 
--   Node.js 22.17+
+- **Node.js `22.17+`**
+- **pnpm `12+`**
+- **Python `3.11+`**
+- **[`uv`][uv:homepage]** *(recommended for fast deterministic bundling of Python wheels)*
 
 ### Setup
 
 ```bash
-# Clone the repository
-git clone https://github.com/dynovaio/lark-parser-vscode.git
+# Clone the repository from GitLab
+git clone https://gitlab.com/softbutterfly/open-source/lark-parser-vscode.git
 cd lark-parser-vscode
 
 # Install Node.js dependencies
-npm install
+pnpm install
 
-# Build the extension
-npm run compile
+# Bundle the pure-Python wheels into bundled/libs
+pnpm run bundle:python
+
+# Type-check, lint, and compile the extension
+pnpm run check-types
+pnpm run compile
 ```
 
-### Running
+### Launching in VS Code
 
-1. Open the project in VS Code
-2. Press `F5` to launch Extension Development Host
-3. Open a `.lark` file to test the extension
+1. Open the repository folder in Visual Studio Code.
+2. Press **`F5`** to launch the **Extension Development Host**.
+3. Open any `.lark` file (for example under `tests/syntaxes/`) to test syntax highlighting, diagnostics, tree views, and formatting interactively.
 
-### Architecture
+## 🧪 Running Tests & Quality Checks
 
-This extension follows the Language Server Protocol (LSP) architecture:
+The project uses a two-layer automated testing strategy:
 
--   **TypeScript Client** (`src/extension.ts`): VS Code extension that manages
-    the language server
--   **Python Server** (`lark_parser_language_server`): Implements LSP features
--   **Communication**: JSON-RPC over stdio between client and server
+```bash
+# 1. Static type-checking, TypeScript linting, and Markdown linting
+pnpm run check-types
+pnpm run lint
+pnpm run lint:docs
 
-The server is installed automatically by the extension and does not require
-manual setup for end users. The language server is provided by the
-[`lark-parser-language-server` ↗][github-lark-parser-language-server] package
-developed by [Dynova ↗][dynova-homepage].
+# 2. Layer 1: Fast headless unit & Python stdio bridge tests (< 1s)
+pnpm run test:unit
 
-## Code of Conduct
+# 3. Layer 2: Full VS Code Extension Host end-to-end tests
+pnpm run test:e2e
 
-> Please note that this project is published with a Code of Conduct for
-> collaborators. By participating in this project, you agree to abide by its
-> terms.
+# 4. Run full test suite with Cobertura/LCOV coverage report
+pnpm run coverage
+```
 
-[nvm]: https://github.com/nvm-sh/nvm
-[dynova-homepage]: https://dynova.io
-[dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
-[badge-license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?maxAge=2592000&style=flat-square
-[badge-language]: https://img.shields.io/badge/Language-Lark-blue.svg?maxAge=2592000&style=flat-square
-[badge-tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg?maxAge=2592000&style=flat-square
-[repository]: https://github.com/dynovaio/lark-parser-vscode
-[repository-example]: https://github.com/dynovaio/lark-parser-vscode/raw/develop/images/_lark_sample.png
-[repository-example-2]: https://github.com/dynovaio/lark-parser-vscode/raw/develop/images/_lark_sample_3.png
-[dynova.vscode-lark]: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark
-[contributing]: https://github.com/dynovaio/lark-parser-vscode/blob/develop/CONTRIBUTING.md
-[changelog]: https://github.com/dynovaio/lark-parser-vscode/blob/develop/CHANGELOG.md
-[contributors]: https://github.com/dynovaio/lark-parser-vscode/graphs/contributors
-[license]: https://github.com/dynovaio/lark-parser-vscode/blob/develop/LICENSE
-[dirk-thomas.vscode-lark]: https://marketplace.visualstudio.com/items?itemName=dirk-thomas.vscode-lark
-[github-lark-parser]: https://github.com/lark-parser/vscode-lark
-[github-dirk-thomas]: https://github.com/dirk-thomas
-[github-lark-parser-language-server]: https://github.com/dynovaio/lark-parser-language-server
+## 📚 Documentation Portal (MyST)
+
+The documentation portal is built with **MyST (`mystmd` / Jupyter Book 2)**:
+
+```bash
+# Build static HTML documentation into _build/html
+pnpm run docs:build
+
+# Start live local preview server on 127.0.0.1
+pnpm run docs:start
+```
+
+## 🏗️ Architecture Overview
+
+- **Extension Client (`src/`)**: TypeScript VS Code extension bundled with `esbuild` (`dist/extension.js`). Manages Python `3.11+` discovery, LSP lifecycle, reactive configuration reloads, sidebar tree views (`Rules` and `Terminals`), and fallback formatting.
+- **Bundled Language Server (`bundled/entrypoint.py`)**: Wraps [`lark-parser-language-server`][lsp:repository] (`v0.5.1`) communicating via JSON-RPC over `stdio`.
+- **Fallback Formatter Bridge (`bundled/formatter_entrypoint.py`)**: Stateless JSON `stdin`/`stdout` bridge wrapping [`lark-parser-formatter`][formatter:repository] (`v0.2.1`) to provide full-document and range formatting whenever the LSP server is disabled or unavailable.
+
+## 🔀 Merge Request Guidelines
+
+1. Fork the [GitLab repository][repository:url] and create your feature or bugfix branch from `develop`.
+2. Follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:`) so automated Commitizen releases generate accurate semantic versions and changelogs.
+3. Ensure `pnpm run check-types`, `pnpm run lint`, `pnpm run lint:docs`, and `pnpm run test:unit` pass before opening a Merge Request targeting `develop`.
+
+## 📜 Code of Conduct
+
+Please note that this project is released with a Contributor Code of Conduct. By participating in this project, you agree to abide by its terms.
+
+[repository:url]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode
+[lsp:repository]: https://gitlab.com/softbutterfly/open-source/lark-parser-language-server
+[formatter:repository]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter
+[uv:homepage]: https://docs.astral.sh/uv/
