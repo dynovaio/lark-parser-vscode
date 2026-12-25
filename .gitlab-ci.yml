@@ -71,8 +71,8 @@ test:
     - pnpm run compile
     - xvfb-run -a pnpm run coverage
     - |
-      if [ "$CI_COMMIT_BRANCH" = "master" ] && [ -n "${CODACY_PROJECT_TOKEN:-}" ]; then
-        bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r coverage/cobertura-coverage.xml
+      if { [ "${CI_COMMIT_BRANCH:-}" = "master" ] || [ "${CI_COMMIT_BRANCH:-}" = "develop" ] || [ -n "${CI_COMMIT_TAG:-}" ]; } && [ -n "${CODACY_PROJECT_TOKEN:-}" ]; then
+        bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r cobertura.xml
       fi
     - |
       if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
@@ -86,12 +86,14 @@ test:
   artifacts:
     when: always
     paths:
-      - coverage/cobertura-coverage.xml
+      - cobertura.xml
+      - junit.xml
     reports:
+      junit: junit.xml
       dotenv: version.env
       coverage_report:
         coverage_format: cobertura
-        path: coverage/cobertura-coverage.xml
+        path: cobertura.xml
     expire_in: 1 week
   rules:
     - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/

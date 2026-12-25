@@ -177,7 +177,7 @@
         "test:unit": "pnpm run compile-tests && node --test out/test/unit/*.test.js",
         "test:e2e": "vscode-test",
         "test": "pnpm run test:unit && pnpm run test:e2e",
-        "coverage": "pnpm run test:unit && vscode-test --coverage"
+        "coverage": "node scripts/run-coverage.mjs"
     },
     "devDependencies": {
         "@types/mocha": "^10.0.10",
