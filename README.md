@@ -16,9 +16,9 @@
 
 The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brings complete IDE capabilities to [Lark][lark:homepage] grammar files (`.lark`), combining instant TextMate syntax highlighting with semantic analysis powered by [`lark-parser-language-server`][lsp:repository] and deterministic Concrete Syntax Tree (CST) formatting powered by [`lark-parser-formatter`][formatter:repository].
 
-![Lark Syntax Highlighting and Diagnostics][docs:sample:1]
+![Lark Syntax Highlighting and Diagnostics](./images/_lark_feature_sample_1.png)
 
-![Lark Views and Navigation][docs:sample:2]
+![Lark Views and Navigation](./images/_lark_feature_sample_2.png)
 
 ## ✨ Features
 
@@ -119,8 +119,6 @@ The Lark Parser community originally published syntax highlighting support in [L
 [repository:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square
 
 [docs:url]: https://softbutterfly.gitlab.io/open-source/lark-parser-vscode
-[docs:sample:1]: ./images/_lark_feature_sample_1.png
-[docs:sample:2]: ./images/_lark_feature_sample_2.png
 
 [vsm:extension]: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark-parser
 [vsm:badge:version]: https://img.shields.io/visual-studio-marketplace/v/dynova.vscode-lark-parser?style=flat-square&label=VS%20Marketplace
