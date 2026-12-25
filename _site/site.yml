@@ -1,0 +1,19 @@
+version: 1
+project:
+  plugins:
+    - ./_site/plugins/myst-dedup-title.mjs
+    - ./_site/plugins/myst-lightbox.mjs
+site:
+  template: book-theme
+  options:
+    logo_url: /
+    favicon: ./_static/images/favicon.png
+    logo: ./_static/images/navbar.png
+    logo_dark: ./_static/images/navbar-dark.png
+    folders: true
+    style: ./_static/css/custom.css
+  parts:
+    footer: ./_site/footer.md
+  actions:
+    - title: "{{VERSION_PLACEHOLDER}}"
+      url: "https://softbutterfly.gitlab.io/open-source/lark-parser-vscode/versions.html"

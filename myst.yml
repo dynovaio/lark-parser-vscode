@@ -1,0 +1,28 @@
+version: 1
+extends:
+  - ./_site/site.yml
+project:
+  title: Lark for Visual Studio Code
+  description: Rich language support, LSP intelligence, and CST formatting for Lark grammar files in Visual Studio Code.
+  thumbnail: ./_static/images/thumbnail.png
+  exclude:
+    - _build
+    - bundled
+    - coverage
+    - dist
+    - node_modules
+    - out
+    - public
+    - "*.db"
+    - ".*"
+    - "**.ipynb_checkpoints"
+  toc:
+    - file: README.md
+    - title: User Guide
+      children:
+        - file: docs/features.md
+        - file: docs/usage.md
+        - file: docs/configuration.md
+    - file: CONTRIBUTING.md
+    - file: CODE_OF_CONDUCT.md
+    - file: CHANGELOG.md

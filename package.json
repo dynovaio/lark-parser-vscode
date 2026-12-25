@@ -4,17 +4,24 @@
     "description": "Language support for Lark grammar files",
     "version": "0.4.0",
     "publisher": "dynova",
+    "packageManager": "pnpm@12.23.0",
     "keywords": [
         "Lark Parser",
         "Lark",
-        "Syntax"
+        "Syntax",
+        "Formatter",
+        "LSP"
     ],
     "languageServerInfo": {
         "name": "Lark Parser",
         "module": "lark-parser",
         "package": {
             "name": "lark-parser-language-server",
-            "version": "0.3.0"
+            "version": "0.5.1"
+        },
+        "formatterPackage": {
+            "name": "lark-parser-formatter",
+            "version": "0.2.1"
         }
     },
     "license": "Apache-2.0",
@@ -25,12 +32,12 @@
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/dynovaio/lark-parser-vscode"
+        "url": "https://gitlab.com/softbutterfly/open-source/lark-parser-vscode.git"
     },
     "bugs": {
-        "url": "https://github.com/dynovaio/lark-parser-vscode/issues"
+        "url": "https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/issues"
     },
-    "homepage": "https://github.com/dynovaio/lark-parser-vscode",
+    "homepage": "https://softbutterfly.gitlab.io/open-source/lark-parser-vscode",
     "engines": {
         "node": ">=22.17.0",
         "vscode": "^1.93.0"
@@ -39,9 +46,7 @@
         "Programming Languages",
         "Formatters"
     ],
-    "activationEvents": [
-        "onLanguage:markdown.lark.codeblock"
-    ],
+    "activationEvents": [],
     "main": "./dist/extension.js",
     "contributes": {
         "languages": [
@@ -85,12 +90,13 @@
                 "lark.server.enabled": {
                     "type": "boolean",
                     "default": true,
-                    "description": "Enable the Lark Parser Extension"
+                    "description": "Enable the Lark Parser Language Server. When disabled, formatting falls back to the bundled Lark Parser Formatter."
                 },
                 "lark.server.pythonPath": {
                     "type": "string",
                     "default": "",
-                    "description": "Custom path to the python executable. Leave empty to use the bundled server."
+                    "scope": "machine-overridable",
+                    "description": "Custom path to a Python 3.11+ executable. Leave empty to auto-detect from the Python extension or system PATH."
                 },
                 "lark.server.arguments": {
                     "type": "array",
@@ -98,7 +104,8 @@
                         "type": "string"
                     },
                     "default": [],
-                    "description": "Additional arguments for the Lark Parser Language Server"
+                    "scope": "machine-overridable",
+                    "description": "Additional command-line arguments for the Lark Parser Language Server."
                 },
                 "lark.server.trace": {
                     "type": "string",
@@ -108,7 +115,7 @@
                         "verbose"
                     ],
                     "default": "off",
-                    "description": "Trace communication between VS Code and the language server"
+                    "description": "Trace communication between VS Code and the language server."
                 }
             }
         },
@@ -119,13 +126,8 @@
                 "category": "Lark"
             },
             {
-                "command": "lark-parser.restartServer",
+                "command": "lark-parser.restart",
                 "title": "Restart Language Server",
-                "category": "Lark"
-            },
-            {
-                "command": "lark-parser.removeBundledEnvironment",
-                "title": "Remove Bundled Environment",
                 "category": "Lark"
             }
         ],
@@ -154,18 +156,25 @@
         }
     },
     "scripts": {
-        "vscode:prepublish": "npm run package",
-        "compile": "npm run lint && node esbuild.mjs",
-        "watch": "npm-run-all -p watch:*",
+        "bundle:python": "node scripts/bundle-python.mjs",
+        "compile": "pnpm run lint && node esbuild.mjs",
+        "watch": "pnpm run --parallel \"/^watch:/\"",
         "watch:esbuild": "node esbuild.mjs --watch",
         "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
-        "package": "npm run lint && node esbuild.mjs --production",
+        "package": "pnpm run lint && node esbuild.mjs --production",
+        "vsix:package": "pnpm run bundle:python && pnpm run package && vsce package --no-dependencies",
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p . -w --outDir out",
-        "pretest": "npm run compile-tests && npm run compile && npm run lint",
+        "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
         "check-types": "tsc --noEmit",
         "lint": "eslint src",
-        "test": "vscode-test"
+        "lint:docs": "markdownlint-cli2 \"README.md\" \"CONTRIBUTING.md\" \"CODE_OF_CONDUCT.md\" \"docs/**/*.md\"",
+        "docs:build": "node scripts/run-myst.mjs build --html",
+        "docs:start": "node scripts/run-myst.mjs start",
+        "test:unit": "pnpm run compile-tests && node --test out/test/unit/*.test.js",
+        "test:e2e": "vscode-test",
+        "test": "pnpm run test:unit && pnpm run test:e2e",
+        "coverage": "pnpm run test:unit && vscode-test --coverage"
     },
     "devDependencies": {
         "@types/mocha": "^10.0.10",
@@ -175,9 +184,12 @@
         "@typescript-eslint/parser": "^8.44.1",
         "@vscode/test-cli": "^0.0.11",
         "@vscode/test-electron": "^2.5.2",
+        "@vscode/vsce": "^3.6.0",
         "esbuild": "^0.25.10",
         "eslint": "^9.36.0",
-        "npm-run-all": "^4.1.5",
+        "markdownlint-cli2": "^0.25.0",
+        "mystmd": "^1.15.0",
+        "ovsx": "^1.5.0",
         "typescript": "^5.9.2"
     },
     "dependencies": {

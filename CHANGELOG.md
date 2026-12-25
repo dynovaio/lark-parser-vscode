@@ -1,8 +1,6 @@
-# Change Log
+# Changelog
 
-## [Unreleased]
-
-## [0.4.0] - 2025-10-29
+## v0.4.0 (2025-10-29)
 
 ### Added
 
@@ -39,7 +37,7 @@
 -   Continued refactoring for maintainability: moved disposables initialization to `disposables.ts`, reorganized providers and extension classes
 -   Small UX and developer experience improvements: activation log confirmation and other debugging/logging enhancements
 
-## [0.3.0] - 2025-10-22
+## v0.3.0 (2025-10-22)
 
 ### Added
 
@@ -76,7 +74,7 @@
     -   `src/utils.ts` - Common utility functions
     -   Enhanced workspace management in `src/workspace.ts`
 
-## [0.2.0] - 2025-10-04
+## v0.2.0 (2025-10-04)
 
 ### Added
 
@@ -118,10 +116,10 @@
 -   **Code quality**: ESLint integration for consistent code style
 -   **Development experience**: Hot reload support and improved debugging capabilities
 
-## [0.1.0] - 2025-09-27
+## v0.1.0 (2025-09-27)
 
--   Add icon for Lark language files (initially by @TheVroum).
+-   Add icon for Lark language files (initially by [@TheVroum](https://github.com/TheVroum)).
 -   Add extension icon for the vscode marketplace.
 -   Add support for codesnippets in markdown files.
--   Initial development by @dirk-thomas
+-   Initial development by [@dirk-thomas](https://github.com/dirk-thomas)
 -   Support for Lark language.

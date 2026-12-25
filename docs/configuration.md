@@ -1,0 +1,115 @@
+# Configuration Reference
+
+**Lark for Visual Studio Code** separates **runtime server settings** (configured in VS Code) from **grammar formatting style rules** (configured in `.lark-formatter.toml` or `pyproject.toml`).
+
+## VS Code Extension Settings (`lark.server.*`)
+
+Configure these options in your User, Remote, or Workspace `settings.json`:
+
+| Setting | Type | Default | Scope | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `lark.server.enabled` | `boolean` | `true` | `window` | Enable the Lark Parser Language Server. When set to `false`, the server stops immediately and formatting automatically falls back to the bundled Lark Parser Formatter. |
+| `lark.server.pythonPath` | `string` | `""` | `machine-overridable` | Explicit path to a Python `3.11+` executable. Leave empty to auto-detect from the VS Code Python extension or system `PATH`. |
+| `lark.server.arguments` | `string[]` | `[]` | `machine-overridable` | Extra CLI flags passed to `lark-parser-language-server` (for example `["--log-level", "DEBUG"]`). |
+| `lark.server.trace` | `"off" \| "messages" \| "verbose"` | `"off"` | `window` | Trace JSON-RPC traffic between VS Code and the Language Server in the *Lark Parser Extension Trace* output channel. |
+
+All `lark.server.*` settings are **reactive**: changing any of them—or switching the active interpreter in the official Python extension (`ms-python.python`)—automatically reloads the server without restarting VS Code.
+
+## Python `3.11+` & Package Resolution Order
+
+```mermaid
+flowchart TD
+    Start["Resolve Python 3.11+ Interpreter"] --> Step1{"1. lark.server.pythonPath set?"}
+    Step1 -- "Yes & >= 3.11" --> Found["Selected Python 3.11+ Executable"]
+    Step1 -- "No or < 3.11" --> Step2{"2. ms-python.python active env?"}
+    Step2 -- "Yes & >= 3.11" --> Found
+    Step2 -- "No or < 3.11" --> Step3{"3. python3 / python in system PATH?"}
+    Step3 -- "Yes & >= 3.11" --> Found
+    Step3 -- "None >= 3.11" --> Err["Log error in Lark Output Channel"]
+
+    Found --> PkgCheck{"Are lark-parser-language-server >= 0.5.1\nand lark-parser-formatter >= 0.2.1\ninstalled in that environment?"}
+    PkgCheck -- "Yes" --> UseEnv["Run packages from User Python Environment"]
+    PkgCheck -- "No" --> UseBundled["Run pre-bundled wheels from bundled/libs\n(Offline, zero pip install)"]
+```
+
+1. **Interpreter discovery**:
+   - **`lark.server.pythonPath`**: Checked first when non-empty.
+   - **VS Code Python Extension (`ms-python.python`)**: Queries the active workspace interpreter (activating the Python extension on demand if installed).
+   - **System `PATH`**: Probes `python3` and `python`.
+2. **Library resolution**:
+   - If the selected Python `3.11+` environment already contains compatible versions of both `lark-parser-language-server` (`>= 0.5.1`) and `lark-parser-formatter` (`>= 0.2.1`), those environment packages are used.
+   - Otherwise, the extension transparently executes the pure-Python wheels pre-bundled inside `bundled/libs`—requiring zero network access and zero `pip` installation.
+
+## Formatter Configuration (`.lark-formatter.toml` & `pyproject.toml`)
+
+Formatting options are intentionally **not** duplicated in VS Code's `settings.json`. Instead, both the Language Server and the fallback formatter use `FormatterConfig.discover()` from `lark-parser-formatter`, guaranteeing identical formatting across VS Code, the `lark-format` CLI, and CI pipelines.
+
+### Configuration Discovery Precedence
+
+Starting from the directory of the `.lark` file being formatted (or the workspace root for unsaved `untitled:` buffers), the formatter walks up parent directories looking for:
+
+1. **`.lark-formatter.toml`**
+2. **`[tool.lark.format]`** inside **`pyproject.toml`**
+
+Standard VS Code editor indentation settings (`editor.tabSize`, `editor.insertSpaces`, and `files.insertFinalNewline`) are automatically applied on top of the discovered TOML configuration.
+
+### Example `.lark-formatter.toml`
+
+```toml
+align_colons                       = "trailing"
+grouped_alignments                 = false
+align_labels                       = true
+align_first_tokens                 = false
+align_pipes_with_colon             = false
+column_limit                       = 80
+wrap_long_lines                    = false
+allow_short_rules_on_a_single_line = false
+allow_short_blocks_on_a_single_line = false
+min_empty_lines                    = 1
+max_empty_lines_to_keep            = 1
+comment_style                      = "//"
+lift_inline_comments               = true
+align_trailing_comments            = true
+reflow_comments                    = false
+group_imports                      = true
+collapse_imports                   = true
+group_ignores                      = true
+```
+
+### Example `pyproject.toml`
+
+```toml
+[tool.lark.format]
+align_colons  = "trailing"
+column_limit  = 88
+comment_style = "//"
+group_imports = true
+group_ignores = true
+```
+
+### Supported Formatter Options
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `align_colons` | `"none" \| "trailing" \| "hanging"` | `"trailing"` | Controls how the `:` separator is positioned relative to rule and terminal names. |
+| `grouped_alignments` | `bool` | `false` | Compute colon alignment per blank-line/comment-separated group rather than globally across the file. |
+| `indent_width` | `int` | `4` | Spaces per indentation level (overridden in VS Code by `editor.tabSize`). |
+| `use_tab` | `bool` | `false` | Indent with hard tabs `\t` instead of spaces (overridden in VS Code by `editor.insertSpaces`). |
+| `tab_width` | `int` | `4` | Visual width of a tab character when `use_tab = true`. |
+| `min_empty_lines` | `int` | `1` | Minimum blank lines enforced between top-level definitions. |
+| `max_empty_lines_to_keep` | `int` | `1` | Maximum consecutive blank lines preserved between rules. |
+| `column_limit` | `int` | `80` | Soft line-width limit guiding multiline expansion and wrapping. |
+| `wrap_long_lines` | `bool` | `false` | Wrap long expansion sequences exceeding `column_limit` with `\` line continuations. |
+| `allow_short_rules_on_a_single_line` | `bool` | `false` | Keep simple single- or multi-branch rules on one line when they fit within `column_limit`. |
+| `single_line_overrules_hanging_colon` | `bool` | `false` | Keep short rules on one line even when `align_colons = "hanging"`. |
+| `allow_short_blocks_on_a_single_line` | `bool` | `false` | Collapse short parenthesized groups `( ... )` onto a single line. |
+| `align_labels` | `bool` | `true` | Vertically align `-> alias` labels across the alternatives of a rule. |
+| `align_first_tokens` | `bool` | `false` | Align the first token after `\|` to the column of the first token on the opening line. |
+| `align_pipes_with_colon` | `bool` | `false` | Vertically align continuation `\|` pipes under the rule's `:` colon. |
+| `comment_style` | `"//" \| "#"` | `"//"` | Output prefix emitted for comments (`//` or `#`; both styles are always parsed on input). |
+| `lift_inline_comments` | `bool` | `true` | Promote trailing inline comments to a leading comment line above the rule, alternative, or directive. |
+| `align_trailing_comments` | `bool` | `true` | Vertically align trailing comments across consecutive lines when `lift_inline_comments = false`. |
+| `reflow_comments` | `bool` | `false` | Reflow consecutive standalone comment lines to fit within `column_limit`. |
+| `group_imports` | `bool` | `true` | Sort `%import` directives alphabetically by path, placing relative imports (`.`, `..`) first. |
+| `collapse_imports` | `bool` | `true` | Merge comment-free, non-aliased `%import` directives sharing a path into `%import path (A, B)`. |
+| `group_ignores` | `bool` | `true` | Collect all `%ignore` directives at the bottom of the file with no blank lines between them. |

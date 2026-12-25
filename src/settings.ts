@@ -4,10 +4,12 @@ export interface ILanguageServerPackageInfo {
     name: string;
     version: string;
 }
+
 export interface ILanguageServerInfo {
     name: string;
     module: string;
     package: ILanguageServerPackageInfo;
+    formatterPackage: ILanguageServerPackageInfo;
 }
 
 export interface ILanguageInfo {
