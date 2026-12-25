@@ -6,7 +6,7 @@ export default defineConfig({
             label: 'extension-e2e',
             files: 'out/test/extension.test.js',
             srcDir: 'src',
-            launchArgs: ['--disable-extensions', '--disable-gpu', '--no-sandbox'],
+            launchArgs: ['--disable-extensions', '--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox'],
             mocha: {
                 ui: 'tdd',
                 timeout: 60000

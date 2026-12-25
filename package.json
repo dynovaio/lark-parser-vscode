@@ -157,13 +157,12 @@
     },
     "scripts": {
         "bundle:python": "node scripts/bundle-python.mjs",
-        "vscode:prepublish": "pnpm run bundle:python && pnpm run package",
         "compile": "pnpm run lint && node esbuild.mjs",
         "watch": "pnpm run --parallel \"/^watch:/\"",
         "watch:esbuild": "node esbuild.mjs --watch",
         "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
         "package": "pnpm run lint && node esbuild.mjs --production",
-        "vsix:package": "vsce package --no-dependencies",
+        "vsix:package": "pnpm run bundle:python && pnpm run package && vsce package --no-dependencies",
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p . -w --outDir out",
         "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
@@ -190,6 +189,7 @@
         "eslint": "^9.36.0",
         "markdownlint-cli2": "^0.25.0",
         "mystmd": "^1.15.0",
+        "ovsx": "^1.5.0",
         "typescript": "^5.9.2"
     },
     "dependencies": {

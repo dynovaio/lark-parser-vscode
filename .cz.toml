@@ -1,0 +1,25 @@
+[tool.commitizen]
+name = "cz_conventional_commits"
+version = "0.4.0"
+version_provider = "commitizen"
+version_scheme = "semver"
+tag_format = "v$version"
+update_changelog_on_bump = true
+major_version_zero = true
+changelog_file = "CHANGELOG.md"
+changelog_incremental = true
+version_files = [
+  'package.json:"version"',
+]
+
+[tool.commitizen.change_type_map]
+"feat" = "Features"
+"fix" = "Bug Fixes"
+"docs" = "Documentation"
+"style" = "Styles"
+"refactor" = "Code Refactoring"
+"perf" = "Performance Improvements"
+"test" = "Tests"
+"build" = "Build System"
+"ci" = "Continuous Integration"
+"chore" = "Chores"
