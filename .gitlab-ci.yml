@@ -1,0 +1,411 @@
+# ---------------------------------------------------------------------------- #
+# Base Setup                                                                   #
+# ---------------------------------------------------------------------------- #
+stages:
+  - quality
+  - package
+  - publish
+  - release
+
+variables:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  COREPACK_INTEGRITY_KEYS: "0"
+  NODE_OPTIONS: "--dns-result-order=ipv4first"
+  PNPM_STORE_DIR: ".pnpm-store"
+  UV_CACHE_DIR: ".uv-cache"
+
+cache:
+  key:
+    files:
+      - pnpm-lock.yaml
+  paths:
+    - .pnpm-store
+    - .uv-cache
+    - .vscode-test
+
+.pnpm_setup: &pnpm_setup
+  - corepack enable
+  - corepack prepare pnpm@12.23.0 --activate
+  - pnpm config set store-dir "${PNPM_STORE_DIR}"
+  - pnpm install --frozen-lockfile
+
+# ---------------------------------------------------------------------------- #
+# STAGE 1: QUALITY (PARALLEL LINT & TEST)                                      #
+# ---------------------------------------------------------------------------- #
+lint:codequality:
+  stage: quality
+  image: node:22-bookworm
+  before_script:
+    - *pnpm_setup
+  script:
+    - node scripts/eslint-gitlab-report.mjs
+    - pnpm run lint
+    - pnpm run check-types
+    - pnpm run lint:docs
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-code-quality-report.json
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+test:
+  stage: quality
+  image: node:22-bookworm
+  variables:
+    GIT_DEPTH: 0
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3 curl git xvfb xauth dbus-x11 libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libdrm2 libgbm1 libasound2 libxkbfile1 libsecret-1-0 && rm -rf /var/lib/apt/lists/*
+    - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
+    - *pnpm_setup
+  script:
+    - pnpm run bundle:python
+    - pnpm run compile-tests
+    - pnpm run compile
+    - xvfb-run -a pnpm run coverage
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "master" ] && [ -n "${CODACY_PROJECT_TOKEN:-}" ]; then
+        bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r coverage/cobertura-coverage.xml
+      fi
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
+        NEXT_VERSION=$(node scripts/get-next-version.mjs)
+        echo "NEXT_VERSION=${NEXT_VERSION}" > version.env
+        echo "Target next version for develop build: ${NEXT_VERSION}-dev.${CI_PIPELINE_IID}"
+      else
+        touch version.env
+      fi
+  coverage: '/All files\s*\|\s*([\d\.]+)/'
+  artifacts:
+    when: always
+    paths:
+      - coverage/cobertura-coverage.xml
+    reports:
+      dotenv: version.env
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+# ---------------------------------------------------------------------------- #
+# STAGE 2: PACKAGE (DEV PRE-RELEASE / MASTER VALIDATION / TAG VSIX)            #
+# ---------------------------------------------------------------------------- #
+package:dev:
+  stage: package
+  image: node:22-bookworm
+  needs:
+    - job: lint:codequality
+    - job: test
+      artifacts: true
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3 curl && rm -rf /var/lib/apt/lists/*
+    - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
+    - *pnpm_setup
+  script:
+    - DEV_VERSION="${NEXT_VERSION}-dev.${CI_PIPELINE_IID}"
+    - node scripts/set-version.mjs "${DEV_VERSION}"
+    - pnpm run bundle:python
+    - pnpm run package
+    - mkdir -p dist-vsix
+    - pnpm exec vsce package --no-dependencies --pre-release --gitlabBranch develop -o "dist-vsix/vscode-lark-parser-${DEV_VERSION}.vsix"
+    - echo "DEV_VERSION=${DEV_VERSION}" > dev-package.env
+  artifacts:
+    paths:
+      - dist-vsix/
+    reports:
+      dotenv: dev-package.env
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+package:validate:
+  stage: package
+  image: node:22-bookworm
+  needs:
+    - job: lint:codequality
+    - job: test
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3 curl && rm -rf /var/lib/apt/lists/*
+    - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
+    - *pnpm_setup
+  script:
+    - pnpm run bundle:python
+    - pnpm run package
+    - mkdir -p dist-vsix
+    - pnpm exec vsce package --no-dependencies --gitlabBranch "${CI_COMMIT_REF_NAME}" -o "dist-vsix/vscode-lark-parser-validate.vsix"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "master"
+
+package:tag:
+  stage: package
+  image: node:22-bookworm
+  needs:
+    - job: lint:codequality
+    - job: test
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3 curl && rm -rf /var/lib/apt/lists/*
+    - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
+    - *pnpm_setup
+  script:
+    - VERSION="${CI_COMMIT_TAG#v}"
+    - PKG_VERSION=$(node -p "require('./package.json').version")
+    - |
+      if [ "$PKG_VERSION" != "$VERSION" ]; then
+        echo "Error: package.json version ($PKG_VERSION) does not match tag ($CI_COMMIT_TAG)."
+        exit 1
+      fi
+    - pnpm run bundle:python
+    - pnpm run package
+    - mkdir -p dist-vsix
+    - pnpm exec vsce package --no-dependencies --gitlabBranch "${CI_COMMIT_TAG}" -o "dist-vsix/vscode-lark-parser-${VERSION}.vsix"
+    - echo "VERSION=${VERSION}" > release.env
+    - node scripts/extract-release-notes.mjs "${CI_COMMIT_TAG}"
+  artifacts:
+    paths:
+      - dist-vsix/
+      - release_notes.md
+    reports:
+      dotenv: release.env
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+# ---------------------------------------------------------------------------- #
+# STAGE 3: PUBLISH (GITLAB REGISTRY / VS MARKETPLACE / OPEN VSX REGISTRY)      #
+# ---------------------------------------------------------------------------- #
+publish:dev:gitlab:
+  stage: publish
+  image: node:22-bookworm
+  needs:
+    - job: package:dev
+      artifacts: true
+  script:
+    - >
+      curl --fail --show-error --silent
+      --header "JOB-TOKEN: ${CI_JOB_TOKEN}"
+      --upload-file "dist-vsix/vscode-lark-parser-${DEV_VERSION}.vsix"
+      "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/vscode-lark-parser/${DEV_VERSION}/vscode-lark-parser-${DEV_VERSION}.vsix"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+publish:prd:gitlab:
+  stage: publish
+  image: node:22-bookworm
+  needs:
+    - job: package:tag
+      artifacts: true
+  script:
+    - >
+      curl --fail --show-error --silent
+      --header "JOB-TOKEN: ${CI_JOB_TOKEN}"
+      --upload-file "dist-vsix/vscode-lark-parser-${VERSION}.vsix"
+      "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/vscode-lark-parser/${VERSION}/vscode-lark-parser-${VERSION}.vsix"
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+publish:prd:vsmarketplace:
+  stage: publish
+  image: node:22-bookworm
+  needs:
+    - job: package:tag
+      artifacts: true
+  environment:
+    name: vsmarketplace
+    url: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark-parser
+  before_script:
+    - *pnpm_setup
+  script:
+    - |
+      if [ -z "${VSCE_PAT:-}" ]; then
+        echo "Error: VSCE_PAT protected variable is not configured."
+        exit 1
+      fi
+    - pnpm exec vsce verify-pat dynova
+    - pnpm exec vsce publish --packagePath "dist-vsix/vscode-lark-parser-${VERSION}.vsix" --skip-duplicate
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+publish:prd:openvsx:
+  stage: publish
+  image: node:22-bookworm
+  needs:
+    - job: package:tag
+      artifacts: true
+  environment:
+    name: openvsx
+    url: https://open-vsx.org/extension/dynova/vscode-lark-parser
+  before_script:
+    - *pnpm_setup
+  script:
+    - |
+      if [ -z "${OVSX_PAT:-}" ]; then
+        echo "Error: OVSX_PAT protected variable is not configured."
+        exit 1
+      fi
+    - pnpm exec ovsx verify-pat dynova
+    - pnpm exec ovsx publish --packagePath "dist-vsix/vscode-lark-parser-${VERSION}.vsix" --skip-duplicate
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+# ---------------------------------------------------------------------------- #
+# STAGE 4: RELEASE (AUTO-TAG ON MASTER / GITLAB RELEASE & PAGES)               #
+# ---------------------------------------------------------------------------- #
+release:tag:
+  stage: release
+  image: node:22-bookworm
+  variables:
+    GIT_DEPTH: 0
+  needs:
+    - job: package:validate
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3 curl git && rm -rf /var/lib/apt/lists/*
+    - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
+    - PUSH_TOKEN="${GITLAB_TOKEN:-${GLAB_TOKEN:-}}"
+    - |
+      if [ -z "$PUSH_TOKEN" ]; then
+        echo "Error: GITLAB_TOKEN or GLAB_TOKEN must be configured with write_repository scope."
+        exit 1
+      fi
+    - git config user.name "${GITLAB_USER_NAME:-SoftButterfly Release Bot}"
+    - git config user.email "${GITLAB_USER_EMAIL:-dev@softbutterfly.io}"
+    - git remote set-url origin "https://gitlab-ci-token:${PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+    - git checkout -B "$CI_COMMIT_BRANCH" "$CI_COMMIT_SHA"
+  script:
+    - CURRENT_VERSION=$(uvx --from commitizen cz version --project)
+    - |
+      if [ "$CURRENT_VERSION" = "0.0.0" ]; then
+        uvx --from commitizen cz bump 0.1.0 --yes --changelog --files-only
+      else
+        uvx --from commitizen cz bump --yes --changelog --files-only
+      fi
+    - VERSION=$(uvx --from commitizen cz version --project)
+    - git add .cz.toml package.json CHANGELOG.md
+    - 'git commit -m "chore(release): v${VERSION}"'
+    - git tag "v${VERSION}"
+    - git push origin "$CI_COMMIT_BRANCH" --tags
+    - git fetch origin develop
+    - git checkout -B develop origin/develop
+    - git merge --ff-only "$CI_COMMIT_BRANCH" || git merge --no-edit "$CI_COMMIT_BRANCH"
+    - git push origin develop
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "master"
+
+release:gitlab:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: package:tag
+      artifacts: true
+    - job: publish:prd:gitlab
+    - job: publish:prd:vsmarketplace
+    - job: publish:prd:openvsx
+  script:
+    - echo "Creating GitLab release for $CI_COMMIT_TAG (version $VERSION)"
+  release:
+    name: "Release $CI_COMMIT_TAG"
+    description: "./release_notes.md"
+    tag_name: "$CI_COMMIT_TAG"
+    assets:
+      links:
+        - name: "VSIX Package ($VERSION)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/vscode-lark-parser/${VERSION}/vscode-lark-parser-${VERSION}.vsix"
+          link_type: "package"
+        - name: "Visual Studio Marketplace ($VERSION)"
+          url: "https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark-parser"
+          link_type: "package"
+        - name: "Open VSX Registry ($VERSION)"
+          url: "https://open-vsx.org/extension/dynova/vscode-lark-parser/${VERSION}"
+          link_type: "package"
+        - name: "Documentation ($CI_COMMIT_TAG)"
+          url: "https://softbutterfly.gitlab.io/open-source/lark-parser-vscode/$CI_COMMIT_TAG/"
+          link_type: "other"
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+
+pages:
+  stage: release
+  image: node:22-bookworm
+  variables:
+    GIT_DEPTH: 0
+    HOST: "127.0.0.1"
+    NODE_OPTIONS: "--dns-result-order=ipv4first"
+  environment:
+    name: documentation
+    url: https://softbutterfly.gitlab.io/open-source/lark-parser-vscode
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends rsync unzip curl git && rm -rf /var/lib/apt/lists/*
+    - *pnpm_setup
+  script:
+    - mkdir -p pages-backup public
+    - |
+      for REF in $(git --no-pager tag -l 'v*') master develop; do
+        if curl --silent --show-error --fail --location --output artifacts.zip "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${REF}/download?job=pages"; then
+          unzip -q artifacts.zip -d extracted_artifacts 2>/dev/null || true
+          if [ -d "extracted_artifacts/public" ]; then
+            rsync -a extracted_artifacts/public/ pages-backup/ >/dev/null || true
+          fi
+          rm -rf artifacts.zip extracted_artifacts
+        else
+          echo "No previous pages artifact for $REF, skipping."
+        fi
+      done
+    - |
+      if [ "$(ls -A pages-backup)" ]; then
+        rsync -a --exclude='.git' pages-backup/ public/ >/dev/null || true
+      fi
+    - cp _site/site.yml _site/site.yml.bak
+    - |
+      build_docs_target() {
+        local target_dir="$1"
+        local version_label="$2"
+        cp _site/site.yml.bak _site/site.yml
+        sed -i "s/{{VERSION_PLACEHOLDER}}/${version_label}/g" _site/site.yml
+        export BASE_URL="/open-source/lark-parser-vscode/${target_dir}"
+        rm -rf _build
+        pnpm run docs:build
+        mkdir -p "public/${target_dir}"
+        rsync -a --delete _build/html/ "public/${target_dir}/" >/dev/null
+      }
+
+      if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
+        build_docs_target "dev" "dev"
+      elif [ -n "${CI_COMMIT_TAG:-}" ]; then
+        build_docs_target "${CI_COMMIT_TAG}" "${CI_COMMIT_TAG}"
+        build_docs_target "stable" "stable (${CI_COMMIT_TAG})"
+      fi
+    - mv _site/site.yml.bak _site/site.yml
+    - node scripts/generate-version-index.mjs --public-dir public --output public/versions.html --redirect-output public/index.html
+    - touch public/.nojekyll
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
