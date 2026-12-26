@@ -20,6 +20,7 @@ import {
     TransportKind
 } from 'vscode-languageclient/node';
 import { extensionLogger } from './logger';
+import { ILarkImportEntryPayload } from './providers/LarkImportProvider';
 import { PythonEnvironment } from './python';
 import { getDocumentSelector } from './utils';
 import { getWorkspaceRoot } from './workspace';
@@ -106,8 +107,24 @@ export class LarkClient implements Disposable {
     }
 
     async getClientOptions(): Promise<LanguageClientOptions> {
+        const config = workspace.getConfiguration('lark');
+        const importPaths = config.get<string[]>('grammar.importPaths', []);
+        const codeLensReferencesEnabled = config.get<boolean>('codeLens.references.enabled', true);
+
         return {
             documentSelector: getDocumentSelector(),
+            initializationOptions: {
+                lark: {
+                    grammar: {
+                        importPaths
+                    },
+                    codeLens: {
+                        references: {
+                            enabled: codeLensReferencesEnabled
+                        }
+                    }
+                }
+            },
             synchronize: {
                 fileEvents: workspace.createFileSystemWatcher('**/*.lark'),
                 configurationSection: 'lark'
@@ -116,6 +133,25 @@ export class LarkClient implements Disposable {
             traceOutputChannel: this.traceOutputChannel,
             middleware: this.middleware
         };
+    }
+
+    async getDocumentImports(uri: string): Promise<ILarkImportEntryPayload[]> {
+        if (!this.client || !this.isRunning()) {
+            return [];
+        }
+
+        try {
+            const response = await this.client.sendRequest<ILarkImportEntryPayload[]>(
+                'lark/documentImports',
+                { textDocument: { uri } }
+            );
+            return Array.isArray(response) ? response : [];
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting lark/documentImports for ${uri}: ${(error as Error).message}`
+            );
+            return [];
+        }
     }
 
     async initialize(): Promise<void> {

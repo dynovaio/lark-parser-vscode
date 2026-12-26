@@ -165,6 +165,21 @@
                     ],
                     "default": "off",
                     "description": "Trace communication between VS Code and the language server."
+                },
+                "lark.grammar.importPaths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "scope": "resource",
+                    "description": "Additional search directories for resolving non-relative %import grammar modules (resolved relative to the workspace root or as absolute paths)."
+                },
+                "lark.codeLens.references.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Show inline CodeLens reference counts and override/extend origin links above rules and terminals."
                 }
             }
         },
@@ -200,6 +215,11 @@
                     "id": "lark.terminals",
                     "name": "Terminals",
                     "icon": "terminal"
+                },
+                {
+                    "id": "lark.imports",
+                    "name": "Imports",
+                    "icon": "package"
                 }
             ]
         }
