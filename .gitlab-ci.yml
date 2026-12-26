@@ -372,23 +372,58 @@ pages:
     - apt-get update && apt-get install -y --no-install-recommends rsync unzip curl git && rm -rf /var/lib/apt/lists/*
     - *pnpm_setup
   script:
-    - mkdir -p pages-backup public
+    - mkdir -p public
     - |
-      for REF in $(git --no-pager tag -l 'v*') master develop; do
-        if curl --silent --show-error --fail --location --output artifacts.zip "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${REF}/download?job=pages"; then
+      fetch_pages_artifact() {
+        local ref="$1"
+        rm -rf artifacts.zip extracted_artifacts
+        if curl --silent --fail --location --output artifacts.zip \
+          "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${ref}/download?job=pages" \
+          || curl --silent --fail --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --output artifacts.zip \
+          "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${ref}/download?job=pages"; then
           unzip -q artifacts.zip -d extracted_artifacts 2>/dev/null || true
-          if [ -d "extracted_artifacts/public" ]; then
-            rsync -a extracted_artifacts/public/ pages-backup/ >/dev/null || true
+          rm -f artifacts.zip
+          [ -d "extracted_artifacts/public" ]
+          return $?
+        fi
+        echo "No previous pages artifact for ${ref}, skipping."
+        return 1
+      }
+
+      SORTED_TAGS=$(git --no-pager tag -l 'v*' --sort=version:refname)
+      LATEST_TAG=$(printf '%s\n' "${SORTED_TAGS}" | tail -n 1)
+
+      if fetch_pages_artifact "develop"; then
+        for vdir in extracted_artifacts/public/v*; do
+          if [ -d "${vdir}" ]; then
+            vname=$(basename "${vdir}")
+            mkdir -p "public/${vname}"
+            rsync -a --delete "${vdir}/" "public/${vname}/" >/dev/null
           fi
-          rm -rf artifacts.zip extracted_artifacts
-        else
-          echo "No previous pages artifact for $REF, skipping."
+        done
+        if [ -n "${CI_COMMIT_TAG:-}" ] && [ -d "extracted_artifacts/public/dev" ]; then
+          mkdir -p "public/dev"
+          rsync -a --delete "extracted_artifacts/public/dev/" "public/dev/" >/dev/null
+        fi
+        rm -rf extracted_artifacts
+      fi
+
+      for TAG in ${SORTED_TAGS}; do
+        if [ "${TAG}" = "${CI_COMMIT_TAG:-}" ]; then
+          continue
+        fi
+        if fetch_pages_artifact "${TAG}"; then
+          if [ -d "extracted_artifacts/public/${TAG}" ]; then
+            mkdir -p "public/${TAG}"
+            rsync -a --delete "extracted_artifacts/public/${TAG}/" "public/${TAG}/" >/dev/null
+          fi
+          if [ "${TAG}" = "${LATEST_TAG}" ] && [ "${CI_COMMIT_TAG:-}" != "${LATEST_TAG}" ] && [ -d "extracted_artifacts/public/stable" ]; then
+            mkdir -p "public/stable"
+            rsync -a --delete "extracted_artifacts/public/stable/" "public/stable/" >/dev/null
+          fi
+          rm -rf extracted_artifacts
         fi
       done
-    - |
-      if [ "$(ls -A pages-backup)" ]; then
-        rsync -a --exclude='.git' pages-backup/ public/ >/dev/null || true
-      fi
     - cp _site/site.yml _site/site.yml.bak
     - |
       build_docs_target() {
@@ -403,11 +438,16 @@ pages:
         rsync -a --delete _build/html/ "public/${target_dir}/" >/dev/null
       }
 
-      if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
+      SORTED_TAGS=$(git --no-pager tag -l 'v*' --sort=version:refname)
+      LATEST_TAG=$(printf '%s\n' "${SORTED_TAGS}" | tail -n 1)
+
+      if [ "${CI_COMMIT_BRANCH:-}" = "develop" ]; then
         build_docs_target "dev" "dev"
       elif [ -n "${CI_COMMIT_TAG:-}" ]; then
         build_docs_target "${CI_COMMIT_TAG}" "${CI_COMMIT_TAG}"
-        build_docs_target "stable" "stable (${CI_COMMIT_TAG})"
+        if [ -z "${LATEST_TAG}" ] || [ "${CI_COMMIT_TAG}" = "${LATEST_TAG}" ]; then
+          build_docs_target "stable" "stable (${CI_COMMIT_TAG})"
+        fi
       fi
     - mv _site/site.yml.bak _site/site.yml
     - node scripts/generate-version-index.mjs --public-dir public --output public/versions.html --redirect-output public/index.html
@@ -415,6 +455,7 @@ pages:
   artifacts:
     paths:
       - public
+    expire_in: never
   rules:
     - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
       when: never

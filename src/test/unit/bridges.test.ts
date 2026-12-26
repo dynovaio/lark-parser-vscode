@@ -38,7 +38,7 @@ function runFormatterBridge(source: string, extraArgs: string[] = []): IBridgeOu
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.5.1) and formatter (0.2.1)', () => {
+    it('reports expected bundled versions for language server (0.6.0) and formatter (0.3.0)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -48,18 +48,34 @@ describe('Bundled Python Bridges and Static Assets', () => {
             { encoding: 'utf8' }
         ).trim();
 
-        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.5.1');
-        assert.strictEqual(fmtVersion, '0.2.1');
+        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.6.0');
+        assert.strictEqual(fmtVersion, '0.3.0');
     });
 
-    it('formats full documents, ranges, CRLF input, and multi-dot relative imports', () => {
-        const input = '%import ..common.WS\r\n%import ..common.NUMBER\r\nfirst: "a"|"b"\r\n\r\nsecond_rule: NUMBER\r\n%ignore WS\r\n';
+    it('formats full documents, ranges, suppression blocks, CRLF input, and relative imports', () => {
+        const input =
+            '%import ..common.WS\r\n%import ..common.NUMBER\r\nfirst: "a"|"b"\r\n\r\nsecond_rule: NUMBER\r\n%ignore WS\r\n';
         const fullResult = runFormatterBridge(input);
 
         assert.strictEqual(fullResult.ok, true);
         assert.strictEqual(fullResult.edits.length, 1);
         assert.ok(fullResult.edits[0].newText.includes('%import ..common (NUMBER, WS)'));
         assert.ok(fullResult.edits[0].newText.includes('first       : "a"'));
+
+        // Verify lark-fmt: off / on suppression in v0.3.0
+        const suppressedInput = [
+            'formatted_rule: "a"|"b"',
+            '// lark-fmt: off',
+            'unformatted_rule:   "x"  |   "y"',
+            '// lark-fmt: on',
+            ''
+        ].join('\n');
+        const suppressedResult = runFormatterBridge(suppressedInput);
+        assert.strictEqual(suppressedResult.ok, true);
+        assert.strictEqual(suppressedResult.edits.length, 1);
+        assert.ok(
+            suppressedResult.edits[0].newText.includes('unformatted_rule:   "x"  |   "y"')
+        );
 
         const rangeInput = 'first: "a"|"b"\n\nsecond_rule: "c"|"d"\n';
         const rangeResult = runFormatterBridge(rangeInput, [
@@ -107,15 +123,17 @@ describe('Bundled Python Bridges and Static Assets', () => {
         }
     });
 
-    it('communicates with bundled LSP server over JSON-RPC stdio without false parse errors', async () => {
+    it('communicates with bundled LSP 0.6.0 over JSON-RPC stdio including imports, folding, and semantic tokens', async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-lsp-'));
         const grammarPath = path.join(tmpDir, 'sample.lark');
         const grammarUri = pathToFileURL(grammarPath).toString();
         const grammarText = [
+            '%import common.WS',
             '%declare abstract_rule',
-            'HASH_RE: /#[a-z]+/',
+            'HASH_RE: /#[a-z\\/]+/i',
             'start: HASH_RE // first inline comment',
-            '    | abstract_rule // second inline comment',
+            '    | abstract_rule -> alias_node // second inline comment',
+            '%ignore WS',
             ''
         ].join('\n');
 
@@ -208,6 +226,12 @@ describe('Bundled Python Bridges and Static Assets', () => {
                 params: {
                     processId: process.pid,
                     rootUri: pathToFileURL(tmpDir).toString(),
+                    initializationOptions: {
+                        lark: {
+                            grammar: { importPaths: [] },
+                            codeLens: { references: { enabled: true } }
+                        }
+                    },
                     capabilities: {}
                 }
             });
@@ -218,6 +242,10 @@ describe('Bundled Python Bridges and Static Assets', () => {
             assert.ok(capabilities.documentFormattingProvider);
             assert.ok(capabilities.documentRangeFormattingProvider);
             assert.ok(capabilities.documentSymbolProvider);
+            assert.ok(capabilities.foldingRangeProvider);
+            assert.ok(capabilities.semanticTokensProvider);
+            assert.ok(capabilities.renameProvider);
+            assert.ok(capabilities.codeLensProvider);
 
             sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
             sendRpc({
@@ -244,31 +272,44 @@ describe('Bundled Python Bridges and Static Assets', () => {
             sendRpc({
                 jsonrpc: '2.0',
                 id: 2,
-                method: 'textDocument/documentSymbol',
+                method: 'lark/documentImports',
                 params: { textDocument: { uri: grammarUri } }
             });
-            const symRes = await waitForMessage((m) => m.id === 2);
-            const symNames = (symRes.result as Array<{ name: string }>).map((s) => s.name);
-            assert.ok(symNames.includes('start'));
-            assert.ok(symNames.includes('abstract_rule'));
-            assert.ok(symNames.includes('HASH_RE'));
+            const importsRes = await waitForMessage((m) => m.id === 2);
+            const importEntries = importsRes.result as Array<{
+                path: string;
+                isStdlib: boolean;
+                resolvedUri: string | null;
+                symbols: Array<{ name: string; targetUri: string | null }>;
+            }>;
+            assert.strictEqual(importEntries.length, 1);
+            assert.strictEqual(importEntries[0].path, 'common');
+            assert.strictEqual(importEntries[0].isStdlib, true);
+            assert.ok(importEntries[0].resolvedUri?.endsWith('common.lark'));
+            assert.strictEqual(importEntries[0].symbols[0].name, 'WS');
 
             sendRpc({
                 jsonrpc: '2.0',
                 id: 3,
-                method: 'textDocument/formatting',
-                params: {
-                    textDocument: { uri: grammarUri },
-                    options: { tabSize: 4, insertSpaces: true }
-                }
+                method: 'textDocument/foldingRange',
+                params: { textDocument: { uri: grammarUri } }
             });
-            const fmtRes = await waitForMessage((m) => m.id === 3);
-            const edits = fmtRes.result as Array<{ newText: string }>;
-            assert.strictEqual(edits.length, 1);
-            assert.ok(edits[0].newText.includes('# first inline comment'));
+            const foldRes = await waitForMessage((m) => m.id === 3);
+            const folds = foldRes.result as Array<{ startLine: number; endLine: number }>;
+            assert.ok(Array.isArray(folds) && folds.length >= 1);
 
-            sendRpc({ jsonrpc: '2.0', id: 4, method: 'shutdown', params: null });
-            await waitForMessage((m) => m.id === 4);
+            sendRpc({
+                jsonrpc: '2.0',
+                id: 4,
+                method: 'textDocument/semanticTokens/full',
+                params: { textDocument: { uri: grammarUri } }
+            });
+            const semRes = await waitForMessage((m) => m.id === 4);
+            const semData = (semRes.result as { data: number[] }).data;
+            assert.ok(Array.isArray(semData) && semData.length >= 15);
+
+            sendRpc({ jsonrpc: '2.0', id: 5, method: 'shutdown', params: null });
+            await waitForMessage((m) => m.id === 5);
             sendRpc({ jsonrpc: '2.0', method: 'exit', params: null });
         } finally {
             child.kill();
@@ -276,18 +317,47 @@ describe('Bundled Python Bridges and Static Assets', () => {
         }
     });
 
-    it('validates TextMate grammar patterns, language configuration, and manifest invariants', () => {
+    it('validates language configuration regexes, TextMate grammar, icons, and manifest contributions', () => {
         const langConfig = JSON.parse(
             fs.readFileSync(path.join(ROOT_DIR, 'lark.configuration.json'), 'utf8')
-        ) as { autoClosingPairs: Array<{ open: string }> };
+        ) as {
+            autoClosingPairs: Array<{ open: string }>;
+            wordPattern: string;
+            folding: { offSide: boolean; markers: { start: string; end: string } };
+            indentationRules: { increaseIndentPattern: string; decreaseIndentPattern: string };
+            onEnterRules: Array<{ beforeText: string; action: { indent: string } }>;
+        };
+
         assert.strictEqual(
             langConfig.autoClosingPairs.some((p) => p.open === '/'),
             false
         );
+        assert.strictEqual(langConfig.folding.offSide, true);
+
+        const wordRe = new RegExp(langConfig.wordPattern);
+        assert.ok(wordRe.test('%import'));
+        assert.ok(wordRe.test('_WS'));
+
+        const foldStartRe = new RegExp(langConfig.folding.markers.start);
+        const foldEndRe = new RegExp(langConfig.folding.markers.end);
+        assert.ok(foldStartRe.test('// #region Tokens'));
+        assert.ok(foldStartRe.test('# lark-fmt: off'));
+        assert.ok(foldEndRe.test('// #endregion'));
+        assert.ok(foldEndRe.test('# lark-fmt: on'));
+
+        const incIndentRe = new RegExp(langConfig.indentationRules.increaseIndentPattern);
+        assert.ok(incIndentRe.test('?expr{x}.2: // multiline header'));
+        assert.strictEqual(incIndentRe.test('expr: NUMBER'), false);
+
+        const onEnterRe = new RegExp(langConfig.onEnterRules[0].beforeText);
+        assert.ok(onEnterRe.test('    | NUMBER -> number_node'));
 
         const tmGrammar = JSON.parse(
             fs.readFileSync(path.join(ROOT_DIR, 'syntaxes', 'lark.json'), 'utf8')
         ) as Record<string, unknown>;
+        assert.strictEqual('foldingStartMarker' in tmGrammar, false);
+        assert.strictEqual('foldingStopMarker' in tmGrammar, false);
+
         let compiledPatterns = 0;
         const walk = (node: unknown): void => {
             if (!node || typeof node !== 'object') {
@@ -307,13 +377,52 @@ describe('Bundled Python Bridges and Static Assets', () => {
         walk(tmGrammar);
         assert.ok(compiledPatterns >= 50);
 
-        const contributedCommands = (
-            PACKAGE_JSON.contributes.commands as Array<{ command: string }>
-        ).map((c) => c.command);
-        assert.strictEqual(
-            contributedCommands.includes('lark-parser.removeBundledEnvironment'),
-            false
-        );
-        assert.deepStrictEqual(PACKAGE_JSON.activationEvents, []);
+        const regexRepo = (tmGrammar.repository as Record<string, Record<string, unknown>>)
+            .regexes;
+        const regexEndRe = new RegExp(regexRepo.end as string);
+        const flagMatch = '/im'.match(regexEndRe);
+        assert.ok(flagMatch);
+        assert.strictEqual(flagMatch[1], '/');
+        assert.strictEqual(flagMatch[2], 'im');
+
+        assert.ok(fs.existsSync(path.join(ROOT_DIR, 'images', '_lark_view_import_dark.svg')));
+        assert.ok(fs.existsSync(path.join(ROOT_DIR, 'images', '_lark_view_import_light.svg')));
+
+        const langContrib = (
+            PACKAGE_JSON.contributes.languages as Array<{ firstLine?: string }>
+        )[0];
+        assert.ok(langContrib.firstLine);
+        assert.ok(new RegExp(langContrib.firstLine).test('// -*- mode: lark -*-'));
+
+        const views = (
+            PACKAGE_JSON.contributes.views as Record<string, Array<{ id: string }>>
+        )['lark-view'].map((v) => v.id);
+        assert.deepStrictEqual(views, ['lark.rules', 'lark.terminals', 'lark.imports']);
+
+        const semanticScopes = (
+            PACKAGE_JSON.contributes.semanticTokenScopes as Array<{
+                language: string;
+                scopes: Record<string, string[]>;
+            }>
+        )[0];
+        assert.strictEqual(semanticScopes.language, 'lark');
+        for (const expectedKey of [
+            'function',
+            'class',
+            'parameter',
+            'namespace',
+            'property',
+            'keyword',
+            'operator',
+            'number'
+        ]) {
+            assert.ok(Array.isArray(semanticScopes.scopes[expectedKey]));
+        }
+
+        const configProps = (
+            PACKAGE_JSON.contributes.configuration as { properties: Record<string, unknown> }
+        ).properties;
+        assert.ok('lark.grammar.importPaths' in configProps);
+        assert.ok('lark.codeLens.references.enabled' in configProps);
     });
 });

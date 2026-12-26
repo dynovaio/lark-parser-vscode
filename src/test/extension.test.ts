@@ -60,6 +60,9 @@ suite('Lark Extension E2E Test Suite', () => {
         await vscode.workspace
             .getConfiguration('lark')
             .update('server.enabled', true, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('codeLens.references.enabled', true, vscode.ConfigurationTarget.Global);
 
         const ext = vscode.extensions.getExtension('dynova.vscode-lark-parser');
         assert.ok(ext, 'Extension dynova.vscode-lark-parser must be discoverable');
@@ -73,12 +76,18 @@ suite('Lark Extension E2E Test Suite', () => {
         await vscode.workspace
             .getConfiguration('lark')
             .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('grammar.importPaths', undefined, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('codeLens.references.enabled', undefined, vscode.ConfigurationTarget.Global);
         if (tmpDir && fs.existsSync(tmpDir)) {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
-    test('activates extension and registers expected commands', async () => {
+    test('activates extension and registers all v0.6.0 commands', async () => {
         const ext = vscode.extensions.getExtension('dynova.vscode-lark-parser');
         assert.ok(ext?.isActive);
 
@@ -86,24 +95,52 @@ suite('Lark Extension E2E Test Suite', () => {
         assert.ok(registeredCommands.includes('lark-parser.showLogs'));
         assert.ok(registeredCommands.includes('lark-parser.restart'));
         assert.ok(registeredCommands.includes('lark-parser.revealRange'));
+        assert.ok(registeredCommands.includes('lark-parser.showReferences'));
+        assert.ok(registeredCommands.includes('lark-parser.openImportedGrammar'));
         assert.strictEqual(
             registeredCommands.includes('lark-parser.removeBundledEnvironment'),
             false
         );
     });
 
-    test('provides document symbols and formats via LSP when server is enabled', async () => {
-        const samplePath = path.join(tmpDir, 'lsp_sample.lark');
-        const rawSource = [
-            '// Header comment',
-            'start: NUMBER // first branch',
-            '    | "hello" // second branch',
-            'NUMBER: /[0-9]+/',
+    test('provides symbols, formatting, folding, semantic tokens, CodeLens, and multi-file navigation/rename', async () => {
+        const sharedDir = path.join(tmpDir, 'shared_grammars');
+        fs.mkdirSync(sharedDir, { recursive: true });
+        fs.writeFileSync(
+            path.join(sharedDir, 'extra.lark'),
+            'EXTRA_TOK: "extra"\n',
+            'utf8'
+        );
+
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('grammar.importPaths', [sharedDir], vscode.ConfigurationTarget.Global);
+
+        const basePath = path.join(tmpDir, 'base.lark');
+        const baseSource = [
+            '// Base grammar definitions',
+            'expr: NUMBER',
+            '    | "(" expr ")"',
+            '%import common.NUMBER',
             ''
         ].join('\n');
-        fs.writeFileSync(samplePath, rawSource, 'utf8');
+        fs.writeFileSync(basePath, baseSource, 'utf8');
 
-        const doc = await vscode.workspace.openTextDocument(samplePath);
+        const mainPath = path.join(tmpDir, 'main.lark');
+        const mainSource = [
+            '// #region Imports',
+            '%import .base.expr',
+            '%import common.WS',
+            '// #endregion',
+            'sep{item}: item ("," item)*',
+            'start: sep{expr} -> root_node',
+            '    | expr // second branch',
+            '%ignore WS',
+            ''
+        ].join('\n');
+        fs.writeFileSync(mainPath, mainSource, 'utf8');
+
+        const doc = await vscode.workspace.openTextDocument(mainPath);
         await vscode.window.showTextDocument(doc);
         assert.strictEqual(doc.languageId, 'lark');
 
@@ -118,9 +155,7 @@ suite('Lark Extension E2E Test Suite', () => {
 
         assert.ok(Array.isArray(symbols) && symbols.length >= 2);
         const ruleSymbol = symbols.find((s) => s.name === 'start');
-        const termSymbol = symbols.find((s) => s.name === 'NUMBER');
         assert.strictEqual(ruleSymbol?.kind, vscode.SymbolKind.Method);
-        assert.strictEqual(termSymbol?.kind, vscode.SymbolKind.Constant);
 
         if (ruleSymbol) {
             await vscode.commands.executeCommand(
@@ -134,6 +169,103 @@ suite('Lark Extension E2E Test Suite', () => {
             );
         }
 
+        // Allow debounced symbol/import view sync to run
+        await sleep(400);
+
+        // Cross-file Go to Definition: `WS` on line 2 (`%import common.WS`) -> `common.lark`
+        const wsDefs = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<Array<vscode.Location | vscode.LocationLink>>(
+                    'vscode.executeDefinitionProvider',
+                    doc.uri,
+                    new vscode.Position(2, 16)
+                ),
+            (res) => Array.isArray(res) && res.length > 0
+        );
+        assert.ok(Array.isArray(wsDefs) && wsDefs.length > 0);
+        const wsDefUri = 'uri' in wsDefs[0] ? wsDefs[0].uri : wsDefs[0].targetUri;
+        assert.ok(wsDefUri.fsPath.endsWith('common.lark'));
+
+        // Cross-file Go to Definition: `expr` on line 6 (`    | expr`) -> `base.lark`
+        const exprDefs = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<Array<vscode.Location | vscode.LocationLink>>(
+                    'vscode.executeDefinitionProvider',
+                    doc.uri,
+                    new vscode.Position(6, 7)
+                ),
+            (res) => Array.isArray(res) && res.length > 0
+        );
+        assert.ok(Array.isArray(exprDefs) && exprDefs.length > 0);
+        const exprDefUri = 'uri' in exprDefs[0] ? exprDefs[0].uri : exprDefs[0].targetUri;
+        assert.strictEqual(path.resolve(exprDefUri.fsPath), path.resolve(basePath));
+
+        // Cross-file Find References on `expr`
+        const exprRefs = await vscode.commands.executeCommand<vscode.Location[]>(
+            'vscode.executeReferenceProvider',
+            doc.uri,
+            new vscode.Position(6, 7)
+        );
+        assert.ok(Array.isArray(exprRefs) && exprRefs.length >= 2);
+        const refFiles = new Set(exprRefs.map((loc) => path.basename(loc.uri.fsPath)));
+        assert.ok(refFiles.has('base.lark'));
+        assert.ok(refFiles.has('main.lark'));
+
+        // Cross-file Rename Symbol: rename `expr` -> `expression` across `base.lark` and `main.lark`
+        const renameEdit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>(
+            'vscode.executeDocumentRenameProvider',
+            doc.uri,
+            new vscode.Position(6, 7),
+            'expression'
+        );
+        assert.ok(renameEdit);
+        const editedFiles = new Set(
+            renameEdit.entries().map(([uri]) => path.basename(uri.fsPath))
+        );
+        assert.ok(editedFiles.has('base.lark'));
+        assert.ok(editedFiles.has('main.lark'));
+
+        // CodeLens provider & serialized showReferences command
+        const lenses = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<vscode.CodeLens[]>(
+                    'vscode.executeCodeLensProvider',
+                    doc.uri
+                ),
+            (res) => Array.isArray(res) && res.length >= 2
+        );
+        assert.ok(Array.isArray(lenses) && lenses.length >= 2);
+        const sepLens = lenses.find((l) => l.command?.command === 'lark-parser.showReferences');
+        assert.ok(sepLens?.command?.arguments && sepLens.command.arguments.length === 3);
+        await vscode.commands.executeCommand(
+            'lark-parser.showReferences',
+            ...sepLens.command.arguments
+        );
+
+        // AST + #region Folding Ranges
+        const folds = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<vscode.FoldingRange[]>(
+                    'vscode.executeFoldingRangeProvider',
+                    doc.uri
+                ),
+            (res) => Array.isArray(res) && res.length >= 2
+        );
+        assert.ok(Array.isArray(folds) && folds.length >= 2);
+        assert.ok(folds.some((f) => f.start === 0 && f.end === 3));
+
+        // Semantic Tokens provider
+        const semanticTokens = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<vscode.SemanticTokens>(
+                    'vscode.provideDocumentSemanticTokens',
+                    doc.uri
+                ),
+            (res) => Boolean(res && res.data && res.data.length > 0)
+        );
+        assert.ok(semanticTokens && semanticTokens.data.length >= 20);
+
+        // Formatting via LSP
         const edits = await pollUntil(
             () =>
                 vscode.commands.executeCommand<vscode.TextEdit[]>(
@@ -143,23 +275,23 @@ suite('Lark Extension E2E Test Suite', () => {
                 ),
             (res) => Array.isArray(res) && res.length > 0
         );
-
         assert.ok(Array.isArray(edits) && edits.length > 0);
         const formattedText = applyTextEditsToString(doc.getText(), edits);
-        assert.ok(formattedText.includes('# Header comment'));
-        assert.ok(formattedText.includes('# first branch'));
-        assert.ok(formattedText.includes('start: NUMBER'));
+        assert.ok(formattedText.includes('# second branch'));
 
-        const rangeEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
-            'vscode.executeFormatRangeProvider',
-            doc.uri,
-            new vscode.Range(new vscode.Position(1, 0), new vscode.Position(2, 10)),
-            { tabSize: 4, insertSpaces: true }
+        // Open imported grammar command with serialized targetRange
+        await vscode.commands.executeCommand('lark-parser.openImportedGrammar', basePath, {
+            start: { line: 1, character: 0 },
+            end: { line: 1, character: 4 }
+        });
+        assert.strictEqual(
+            path.resolve(vscode.window.activeTextEditor?.document.uri.fsPath ?? ''),
+            path.resolve(basePath)
         );
-        assert.ok(Array.isArray(rangeEdits) && rangeEdits.length > 0);
+        assert.strictEqual(vscode.window.activeTextEditor?.selection.start.line, 1);
     });
 
-    test('switches dynamically to fallback formatter when language server is disabled', async () => {
+    test('switches dynamically to fallback formatter 0.3.0 when language server is disabled', async () => {
         await vscode.workspace
             .getConfiguration('lark')
             .update('server.enabled', false, vscode.ConfigurationTarget.Global);
@@ -168,7 +300,15 @@ suite('Lark Extension E2E Test Suite', () => {
         await sleep(1500);
 
         const fallbackPath = path.join(tmpDir, 'fallback_sample.lark');
-        const rawSource = '// Fallback header\nfirst_rule: "a"|"b"\nsecond: "c"\n';
+        const rawSource = [
+            '// Fallback header',
+            'first_rule: "a"|"b"',
+            '// lark-fmt: off',
+            'raw_rule:   "x"  |  "y"',
+            '// lark-fmt: on',
+            'second: "c"',
+            ''
+        ].join('\n');
         fs.writeFileSync(fallbackPath, rawSource, 'utf8');
 
         const doc = await vscode.workspace.openTextDocument(fallbackPath);
@@ -189,6 +329,7 @@ suite('Lark Extension E2E Test Suite', () => {
         const formattedText = applyTextEditsToString(doc.getText(), edits);
         assert.ok(formattedText.includes('# Fallback header'));
         assert.ok(formattedText.includes('first_rule: "a"'));
+        assert.ok(formattedText.includes('raw_rule:   "x"  |  "y"'));
 
         const rangeEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
             'vscode.executeFormatRangeProvider',

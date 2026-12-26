@@ -3,22 +3,27 @@ import {
     Disposable,
     DocumentSymbol,
     SymbolInformation,
+    TreeDataProvider,
     TreeItem,
     window,
     workspace
 } from 'vscode';
 import { LarkClient } from './language-server';
 import { extensionLogger } from './logger';
+import { LarkImportProvider } from './providers/LarkImportProvider';
 import { LarkRuleProvider } from './providers/LarkRuleProvider';
 import { LarkTerminalProvider } from './providers/LarkTerminalProvider';
-import { LarkTreeDataProvider } from './providers/LarkTreeDataProvider';
 import { getLanguageInfo } from './settings';
 
 const SYMBOL_REFRESH_DEBOUNCE_MS = 250;
 
+export interface ISymbolViewsSyncController extends Disposable {
+    refresh(): Promise<void>;
+}
+
 export function registerPopulateViewDisposable<T extends TreeItem>(
     viewId: string,
-    dataProvider: LarkTreeDataProvider<T>
+    dataProvider: TreeDataProvider<T>
 ): Disposable {
     return window.registerTreeDataProvider<T>(viewId, dataProvider);
 }
@@ -26,8 +31,9 @@ export function registerPopulateViewDisposable<T extends TreeItem>(
 export function registerSymbolViewsSyncDisposable(
     client: LarkClient,
     ruleProvider: LarkRuleProvider,
-    terminalProvider: LarkTerminalProvider
-): Disposable {
+    terminalProvider: LarkTerminalProvider,
+    importProvider: LarkImportProvider
+): ISymbolViewsSyncController {
     let debounceTimer: NodeJS.Timeout | undefined;
 
     const clearDebounce = (): void => {
@@ -40,6 +46,7 @@ export function registerSymbolViewsSyncDisposable(
     const clearAllViews = (): void => {
         ruleProvider.clear();
         terminalProvider.clear();
+        importProvider.clear();
     };
 
     const refreshActiveEditorSymbols = async (): Promise<void> => {
@@ -52,14 +59,20 @@ export function registerSymbolViewsSyncDisposable(
         }
 
         const targetDoc = editor.document;
+        const targetUriStr = targetDoc.uri.toString();
+
         try {
-            const symbols = await commands.executeCommand<
-                (DocumentSymbol | SymbolInformation)[] | undefined
-            >('vscode.executeDocumentSymbolProvider', targetDoc.uri);
+            const [symbols, imports] = await Promise.all([
+                commands.executeCommand<(DocumentSymbol | SymbolInformation)[] | undefined>(
+                    'vscode.executeDocumentSymbolProvider',
+                    targetDoc.uri
+                ),
+                client.getDocumentImports(targetUriStr)
+            ]);
 
             if (
                 !client.isRunning() ||
-                window.activeTextEditor?.document.uri.toString() !== targetDoc.uri.toString()
+                window.activeTextEditor?.document.uri.toString() !== targetUriStr
             ) {
                 return;
             }
@@ -67,9 +80,10 @@ export function registerSymbolViewsSyncDisposable(
             const resolvedSymbols = (symbols ?? []) as DocumentSymbol[];
             ruleProvider.captureChildren(targetDoc, resolvedSymbols);
             terminalProvider.captureChildren(targetDoc, resolvedSymbols);
+            importProvider.captureImports(targetDoc, imports);
         } catch (error) {
             extensionLogger.debug(
-                `Error refreshing document symbols for tree views: ${(error as Error).message}`
+                `Error refreshing document symbols and imports for tree views: ${(error as Error).message}`
             );
         }
     };
@@ -108,10 +122,15 @@ export function registerSymbolViewsSyncDisposable(
         }
     });
 
-    return new Disposable(() => {
+    const baseDisposable = new Disposable(() => {
         clearDebounce();
         activeEditorDisposable.dispose();
         textChangeDisposable.dispose();
         runningStateDisposable.dispose();
     });
+
+    return {
+        dispose: () => baseDisposable.dispose(),
+        refresh: () => refreshActiveEditorSymbols()
+    };
 }

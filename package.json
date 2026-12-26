@@ -17,11 +17,11 @@
         "module": "lark-parser",
         "package": {
             "name": "lark-parser-language-server",
-            "version": "0.5.1"
+            "version": "0.6.0"
         },
         "formatterPackage": {
             "name": "lark-parser-formatter",
-            "version": "0.2.1"
+            "version": "0.3.0"
         }
     },
     "license": "Apache-2.0",
@@ -59,6 +59,7 @@
                 "extensions": [
                     ".lark"
                 ],
+                "firstLine": "^\\s*(?://|#) ?-\\*-\\s*(?:mode:\\s*)?lark\\s*-\\*-",
                 "icon": {
                     "light": "images/_lark_file_icon_dark.svg",
                     "dark": "images/_lark_file_icon_light.svg"
@@ -80,6 +81,54 @@
                 ],
                 "embeddedLanguages": {
                     "meta.embedded.block.lark": "lark"
+                }
+            }
+        ],
+        "semanticTokenScopes": [
+            {
+                "language": "lark",
+                "scopes": {
+                    "function": [
+                        "support.function.rule.lark"
+                    ],
+                    "function.defaultLibrary": [
+                        "support.function.builtin.lark"
+                    ],
+                    "function.abstract": [
+                        "entity.name.function.abstract.lark",
+                        "support.function.rule.lark"
+                    ],
+                    "class": [
+                        "support.class.terminal.lark"
+                    ],
+                    "class.defaultLibrary": [
+                        "support.constant.builtin.lark",
+                        "support.class.terminal.lark"
+                    ],
+                    "class.abstract": [
+                        "entity.name.type.abstract.lark",
+                        "support.class.terminal.lark"
+                    ],
+                    "parameter": [
+                        "variable.parameter.template.lark"
+                    ],
+                    "namespace": [
+                        "entity.name.namespace.lark",
+                        "constant.language.module.lark"
+                    ],
+                    "property": [
+                        "entity.name.tag.alias.lark",
+                        "entity.other.attribute-name.lark"
+                    ],
+                    "keyword": [
+                        "storage.type.directive.lark"
+                    ],
+                    "operator": [
+                        "keyword.operator.lark"
+                    ],
+                    "number": [
+                        "constant.numeric.lark"
+                    ]
                 }
             }
         ],
@@ -116,6 +165,21 @@
                     ],
                     "default": "off",
                     "description": "Trace communication between VS Code and the language server."
+                },
+                "lark.grammar.importPaths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "scope": "resource",
+                    "description": "Additional search directories for resolving non-relative %import grammar modules (resolved relative to the workspace root or as absolute paths)."
+                },
+                "lark.codeLens.references.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Show inline CodeLens reference counts and override/extend origin links above rules and terminals."
                 }
             }
         },
@@ -151,6 +215,11 @@
                     "id": "lark.terminals",
                     "name": "Terminals",
                     "icon": "terminal"
+                },
+                {
+                    "id": "lark.imports",
+                    "name": "Imports",
+                    "icon": "package"
                 }
             ]
         }
