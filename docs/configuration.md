@@ -1,8 +1,8 @@
 # Configuration Reference
 
-**Lark for Visual Studio Code** separates **runtime server settings** (configured in VS Code) from **grammar formatting style rules** (configured in `.lark-formatter.toml` or `pyproject.toml`).
+**Lark for Visual Studio Code** separates **editor & language server settings** (configured in VS Code) from **grammar formatting style rules** (configured in `.lark-formatter.toml` or `pyproject.toml`).
 
-## VS Code Extension Settings (`lark.server.*`)
+## VS Code Extension Settings (`lark.*`)
 
 Configure these options in your User, Remote, or Workspace `settings.json`:
 
@@ -12,8 +12,11 @@ Configure these options in your User, Remote, or Workspace `settings.json`:
 | `lark.server.pythonPath` | `string` | `""` | `machine-overridable` | Explicit path to a Python `3.11+` executable. Leave empty to auto-detect from the VS Code Python extension or system `PATH`. |
 | `lark.server.arguments` | `string[]` | `[]` | `machine-overridable` | Extra CLI flags passed to `lark-parser-language-server` (for example `["--log-level", "DEBUG"]`). |
 | `lark.server.trace` | `"off" \| "messages" \| "verbose"` | `"off"` | `window` | Trace JSON-RPC traffic between VS Code and the Language Server in the *Lark Parser Extension Trace* output channel. |
+| `lark.grammar.importPaths` | `string[]` | `[]` | `resource` | Additional search directories for resolving non-relative `%import` grammar modules (resolved relative to the workspace root or as absolute paths). |
+| `lark.codeLens.references.enabled` | `boolean` | `true` | `window` | Show inline CodeLens reference counts (`N references`) and `%override` / `%extend` origin links above rules and terminals. |
 
-All `lark.server.*` settings are **reactive**: changing any of them—or switching the active interpreter in the official Python extension (`ms-python.python`)—automatically reloads the server without restarting VS Code.
+- Changing any `lark.server.*` setting—or switching the active interpreter in the official Python extension (`ms-python.python`)—automatically reloads the server without restarting VS Code.
+- Changing `lark.grammar.importPaths` or `lark.codeLens.references.enabled` updates the running Language Server dynamically via `workspace/didChangeConfiguration` and refreshes diagnostics, CodeLens, and the **Imports** sidebar view in place.
 
 ## Python `3.11+` & Package Resolution Order
 
@@ -27,7 +30,7 @@ flowchart TD
     Step3 -- "Yes & >= 3.11" --> Found
     Step3 -- "None >= 3.11" --> Err["Log error in Lark Output Channel"]
 
-    Found --> PkgCheck{"Are lark-parser-language-server >= 0.5.1\nand lark-parser-formatter >= 0.2.1\ninstalled in that environment?"}
+    Found --> PkgCheck{"Are lark-parser-language-server >= 0.6.0\nand lark-parser-formatter >= 0.3.0\ninstalled in that environment?"}
     PkgCheck -- "Yes" --> UseEnv["Run packages from User Python Environment"]
     PkgCheck -- "No" --> UseBundled["Run pre-bundled wheels from bundled/libs\n(Offline, zero pip install)"]
 ```
@@ -37,7 +40,7 @@ flowchart TD
    - **VS Code Python Extension (`ms-python.python`)**: Queries the active workspace interpreter (activating the Python extension on demand if installed).
    - **System `PATH`**: Probes `python3` and `python`.
 2. **Library resolution**:
-   - If the selected Python `3.11+` environment already contains compatible versions of both `lark-parser-language-server` (`>= 0.5.1`) and `lark-parser-formatter` (`>= 0.2.1`), those environment packages are used.
+   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.6.0`) and `lark-parser-formatter` (`>= 0.3.0`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
    - Otherwise, the extension transparently executes the pure-Python wheels pre-bundled inside `bundled/libs`—requiring zero network access and zero `pip` installation.
 
 ## Formatter Configuration (`.lark-formatter.toml` & `pyproject.toml`)
@@ -53,27 +56,37 @@ Starting from the directory of the `.lark` file being formatted (or the workspac
 
 Standard VS Code editor indentation settings (`editor.tabSize`, `editor.insertSpaces`, and `files.insertFinalNewline`) are automatically applied on top of the discovered TOML configuration.
 
+### Inline Formatting Suppression Directives
+
+To keep hand-formatted blocks untouched while formatting the rest of a file, wrap them with `lark-fmt: off` and `lark-fmt: on` comments (using either `//` or `#`, or `lark-formatter: off/on`):
+
+```lark
+// lark-fmt: off
+matrix_row: "[" NUMBER "," NUMBER "," NUMBER "]"
+// lark-fmt: on
+```
+
 ### Example `.lark-formatter.toml`
 
 ```toml
-align_colons                       = "trailing"
-grouped_alignments                 = false
-align_labels                       = true
-align_first_tokens                 = false
-align_pipes_with_colon             = false
-column_limit                       = 80
-wrap_long_lines                    = false
-allow_short_rules_on_a_single_line = false
+align_colons                        = "trailing"
+grouped_alignments                  = false
+align_labels                        = true
+align_first_tokens                  = false
+align_pipes_with_colon              = false
+column_limit                        = 80
+wrap_long_lines                     = false
+allow_short_rules_on_a_single_line  = false
 allow_short_blocks_on_a_single_line = false
-min_empty_lines                    = 1
-max_empty_lines_to_keep            = 1
-comment_style                      = "//"
-lift_inline_comments               = true
-align_trailing_comments            = true
-reflow_comments                    = false
-group_imports                      = true
-collapse_imports                   = true
-group_ignores                      = true
+min_empty_lines                     = 1
+max_empty_lines_to_keep             = 1
+comment_style                       = "//"
+lift_inline_comments                = true
+align_trailing_comments             = true
+reflow_comments                     = false
+group_imports                       = true
+collapse_imports                    = true
+group_ignores                       = true
 ```
 
 ### Example `pyproject.toml`

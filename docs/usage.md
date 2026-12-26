@@ -1,6 +1,6 @@
 # Usage Guide
 
-This guide walks through installing the extension, working with `.lark` grammars day to day, formatting files and selections, and using the extension's commands and views.
+This guide walks through installing the extension, navigating and refactoring multi-file `.lark` grammars, formatting files and selections, and using the extension's commands and views.
 
 ## Installing the Extension
 
@@ -21,16 +21,21 @@ code --install-extension dynova.vscode-lark-parser
 Search for **`dynova.vscode-lark-parser`** in your editor's Extensions view, or download the `.vsix` package from [Open VSX](https://open-vsx.org/extension/dynova/vscode-lark-parser) or the [GitLab Releases page](https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/releases) and install it via:
 
 ```bash
-codium --install-extension vscode-lark-parser-0.5.0.vsix
+codium --install-extension vscode-lark-parser-0.6.0.vsix
 ```
 
-## Editing & Navigating Grammars
+## Editing, Navigating & Refactoring Grammars
 
-Open any file with the `.lark` extension. The extension activates automatically and starts the Lark Language Server in the background using your Python `3.11+` interpreter and the pre-bundled Lark libraries.
+Open any file with the `.lark` extension (or an extensionless buffer starting with `// -*- mode: lark -*-`). The extension activates automatically and starts the Lark Language Server in the background using your Python `3.11+` interpreter and the pre-bundled Lark libraries.
 
-- **Navigate to definitions**: Hold `Ctrl` (`Cmd` on macOS) and click any rule or terminal reference, or press `F12`.
-- **Inspect definitions on hover**: Hover your cursor over any symbol to view its formatted rule body and modifiers (`inlined`, `conditionally inlined`, `pinned`, `declared`, or `imported`).
-- **Browse Rules & Terminals**: Click the **Lark** icon in the Activity Bar to open the **Rules** and **Terminals** panels. Click any item to jump straight to its identifier.
+- **Cross-file Go to Definition (`F12`)**: Hold `Ctrl` (`Cmd` on macOS) and click any rule, terminal, template parameter, or imported symbol (including stdlib imports such as `%import common.WS` or relative imports `%import .base.expr`) to jump directly to its declaration.
+- **Find References (`Shift+F12`) & Inline CodeLens**: Click the **`N references`** CodeLens above any rule or terminal to inspect all usages across the workspace in VS Code's *Peek References* widget, or click **`overrides base.expr` / `extends base.expr`** to open the base definition.
+- **Safe Multi-File Rename (`F2`)**: Place the cursor on a rule, terminal, template parameter, or tree alias and press `F2` to rename it consistently across all importing `.lark` files in your workspace.
+- **Inspect definitions on hover**: Hover over any local or imported symbol to view its formatted rule body, modifiers (`inlined`, `conditionally inlined`, `pinned`, `declared`, or `imported`), and source grammar.
+- **Code Folding**: Collapse multiline rules, `%import (...)` blocks, consecutive comment headers, or custom `// #region` ... `// #endregion` sections from the editor gutter.
+- **Browse Rules, Terminals & Imports**: Click the **Lark** icon in the Activity Bar to open the **Rules**, **Terminals**, and **Imports** panels:
+  - Click any **Rule** or **Terminal** to reveal its definition in the active editor.
+  - Expand any module in **Imports** (`common`, `.base`, etc.) and click an imported symbol to jump straight to its definition in the target grammar file.
 
 ## Formatting Grammars
 
@@ -48,11 +53,11 @@ Open any file with the `.lark` extension. The extension activates automatically 
 }
 ```
 
-### Format Selection (Range Formatting)
+### Format Selection (Range Formatting) & Suppression Comments
 
 1. Select one or more lines covering the rules or directives you want to format.
 2. Run **`Format Selection`** (`Ctrl+K Ctrl+F` / `Cmd+K Cmd+F`).
-3. Only the top-level grammar items overlapping your selection are reformatted—directives and rules outside your selection remain untouched, while colon alignment still respects the surrounding file.
+3. Only the top-level grammar items overlapping your selection are reformatted—directives and rules outside your selection (as well as regions wrapped in `// lark-fmt: off` ... `// lark-fmt: on`) remain untouched, while colon alignment still respects the surrounding file.
 
 ## Command Palette Actions
 
