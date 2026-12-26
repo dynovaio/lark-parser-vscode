@@ -59,6 +59,7 @@
                 "extensions": [
                     ".lark"
                 ],
+                "firstLine": "^\\s*(?://|#) ?-\\*-\\s*(?:mode:\\s*)?lark\\s*-\\*-",
                 "icon": {
                     "light": "images/_lark_file_icon_dark.svg",
                     "dark": "images/_lark_file_icon_light.svg"
@@ -80,6 +81,54 @@
                 ],
                 "embeddedLanguages": {
                     "meta.embedded.block.lark": "lark"
+                }
+            }
+        ],
+        "semanticTokenScopes": [
+            {
+                "language": "lark",
+                "scopes": {
+                    "function": [
+                        "support.function.rule.lark"
+                    ],
+                    "function.defaultLibrary": [
+                        "support.function.builtin.lark"
+                    ],
+                    "function.abstract": [
+                        "entity.name.function.abstract.lark",
+                        "support.function.rule.lark"
+                    ],
+                    "class": [
+                        "support.class.terminal.lark"
+                    ],
+                    "class.defaultLibrary": [
+                        "support.constant.builtin.lark",
+                        "support.class.terminal.lark"
+                    ],
+                    "class.abstract": [
+                        "entity.name.type.abstract.lark",
+                        "support.class.terminal.lark"
+                    ],
+                    "parameter": [
+                        "variable.parameter.template.lark"
+                    ],
+                    "namespace": [
+                        "entity.name.namespace.lark",
+                        "constant.language.module.lark"
+                    ],
+                    "property": [
+                        "entity.name.tag.alias.lark",
+                        "entity.other.attribute-name.lark"
+                    ],
+                    "keyword": [
+                        "storage.type.directive.lark"
+                    ],
+                    "operator": [
+                        "keyword.operator.lark"
+                    ],
+                    "number": [
+                        "constant.numeric.lark"
+                    ]
                 }
             }
         ],

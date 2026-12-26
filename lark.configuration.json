@@ -18,5 +18,25 @@
         ["(", ")"],
         ["[", "]"],
         ["\"", "\""]
+    ],
+    "wordPattern": "(-?\\d*\\.\\d\\w*)|(%?[A-Za-z_][A-Za-z0-9_]*)",
+    "folding": {
+        "offSide": true,
+        "markers": {
+            "start": "^\\s*(?://|#) ?(?:#?region\\b|lark-(?:fmt|formatter)\\s*:\\s*off\\b)",
+            "end": "^\\s*(?://|#) ?(?:#?endregion\\b|lark-(?:fmt|formatter)\\s*:\\s*on\\b)"
+        }
+    },
+    "indentationRules": {
+        "increaseIndentPattern": "^\\s*(?:%(?:override|extend)\\s+)?(?:![?]?|[?]!?)?_?[A-Za-z][_A-Za-z0-9]*(?:\\s*\\{[^}]*\\})?(?:\\s*\\.\\s*[+-]?\\d+)?\\s*:\\s*(?:(?://|#).*)?$",
+        "decreaseIndentPattern": "^\\s*\\)\\s*$"
+    },
+    "onEnterRules": [
+        {
+            "beforeText": "^\\s*\\|\\s+.*$",
+            "action": {
+                "indent": "none"
+            }
+        }
     ]
 }
