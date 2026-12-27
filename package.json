@@ -474,6 +474,18 @@
                 "title": "Open Live Playground",
                 "category": "Lark",
                 "icon": "$(play)"
+            },
+            {
+                "command": "lark-parser.openTestCaseInPlayground",
+                "title": "Open in Live Playground",
+                "category": "Lark",
+                "icon": "$(link-external)"
+            },
+            {
+                "command": "lark-parser.deleteTestCase",
+                "title": "Delete Test Case",
+                "category": "Lark",
+                "icon": "$(trash)"
             }
         ],
         "menus": {
@@ -485,6 +497,26 @@
                 {
                     "command": "lark-parser.dismissImprovement",
                     "when": "false"
+                },
+                {
+                    "command": "lark-parser.openTestCaseInPlayground",
+                    "when": "false"
+                },
+                {
+                    "command": "lark-parser.deleteTestCase",
+                    "when": "false"
+                }
+            ],
+            "testing/item/context": [
+                {
+                    "command": "lark-parser.openTestCaseInPlayground",
+                    "when": "controllerId == lark-parser-tests && testId =~ /^case:/",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "lark-parser.deleteTestCase",
+                    "when": "controllerId == lark-parser-tests && testId =~ /^case:/",
+                    "group": "inline@2"
                 }
             ],
             "editor/title": [

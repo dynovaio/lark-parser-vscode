@@ -28,7 +28,8 @@ function resolveUriArgument(arg: unknown): string | vscode.Uri | undefined {
 export function registerWebviewCommands(
     context: vscode.ExtensionContext,
     languageServerModule: string,
-    client: LarkClient
+    client: LarkClient,
+    onTestCaseSaved?: (grammarUri: vscode.Uri) => void
 ): vscode.Disposable[] {
     return [
         vscode.commands.registerCommand(
@@ -63,7 +64,7 @@ export function registerWebviewCommands(
                 const uri = resolveUriArgument(firstArg);
                 const ruleName = resolveRuleArgument(secondArg) ?? (uri ? undefined : resolveRuleArgument(firstArg));
                 const initialInput = typeof thirdArg === 'string' ? thirdArg : undefined;
-                return PlaygroundPanel.show(context.extensionUri, client, uri, ruleName, initialInput);
+                return PlaygroundPanel.show(context.extensionUri, client, uri, ruleName, initialInput, onTestCaseSaved);
             }
         )
     ];

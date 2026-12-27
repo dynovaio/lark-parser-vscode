@@ -164,8 +164,6 @@ suite('Visual Diagrams & Live Playground E2E', () => {
             (vscode.window as unknown as { showInputBox: typeof vscode.window.showInputBox }).showInputBox = origShowInputBox;
         }
         await pg.handleMessage?.({ type: 'saveCase', testCase: { id: 'e2e-c1', name: 'Ambig add' } });
-        await pg.handleMessage?.({ type: 'runAllCases' });
-        await pg.handleMessage?.({ type: 'deleteCase', testCaseId: 'e2e-c1' });
         await pg.handleMessage?.({ type: 'navigateToRange', uri: grammarUri.toString(), line: 0, character: 0 });
         await pg.handleMessage?.({ type: 'unknown' });
     });

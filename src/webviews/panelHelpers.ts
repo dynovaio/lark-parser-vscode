@@ -165,8 +165,58 @@ button, select, input[type="text"], input[type="search"], textarea {
     color: var(--vscode-input-foreground, var(--vscode-foreground));
     background: var(--vscode-input-background, var(--vscode-editor-background));
     border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #94a3b8));
-    border-radius: 4px;
-    padding: 3px 8px;
+    border-radius: 5px;
+    padding: 4px 9px;
+}
+select {
+    appearance: none;
+    background-color: var(--vscode-dropdown-background, var(--vscode-input-background));
+    border-color: var(--vscode-dropdown-border, var(--vscode-input-border, #64748b));
+    color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+    padding-right: 26px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' fill='none' stroke='%2394a3b8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    cursor: pointer;
+}
+@supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+        appearance: base-select;
+    }
+    select {
+        background-image: none;
+        padding: 4px 10px;
+        min-inline-size: 88px;
+        align-items: center;
+        gap: 6px;
+    }
+    select::picker(select) {
+        background: var(--vscode-dropdown-background, var(--vscode-editorWidget-background));
+        border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #64748b));
+        border-radius: 6px;
+        padding: 4px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    select::picker-icon {
+        color: var(--vscode-descriptionForeground, #94a3b8);
+        transition: rotate 0.15s ease;
+    }
+    select:open::picker-icon {
+        rotate: 180deg;
+    }
+    select option {
+        padding: 5px 8px;
+        border-radius: 4px;
+        color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+    }
+    select option:hover {
+        background: var(--vscode-list-hoverBackground);
+    }
+    select option:checked {
+        background: var(--vscode-list-activeSelectionBackground, rgba(124, 58, 237, 0.24));
+        color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+    }
 }
 button {
     cursor: pointer;

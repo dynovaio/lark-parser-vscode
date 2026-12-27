@@ -42,7 +42,7 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
 - **Interactive Visualizations & Live Playground**:
   - **Railroad (Syntax) Diagrams**: Single-rule (cursor-tracking with Pin/Unpin) and full-grammar diagrams with template expansion, inline nonterminal expansion, custom CSS (`lark.railroad.customCss`), and **SVG** / standalone **HTML** export
   - **Dependency & LALR(1) State Graphs**: Interactive layered DAGs with recursive cycle (SCC) and unreachable-symbol detection, LALR(1) automaton states and conflict inspection, persistent dragged node layouts, and **SVG** / **Graphviz DOT** export
-  - **Lark Live Playground**: Parse live in-memory buffers directly from the **`▶ Test Rule`** CodeLens or editor toolbar with Parse Tree SVG (compact/cluster, vertical/horizontal, **`_ambig`** branch switcher), Token Stream table, Pretty Text, saved test cases (`.vscode/lark-tests/*.json`), and **SVG** / **JSON** / **DOT** export
+  - **Lark Live Playground**: Parse live in-memory buffers or a linked native VS Code editor directly from the **`▶ Test Rule`** CodeLens or editor toolbar with Parse Tree SVG (compact/cluster, vertical/horizontal, **`_ambig`** branch switcher), Token Stream table, Pretty Text, **`+ Save as Test Case`** integrated with the native **VS Code Test Explorer**, and **`Export ▾`** menu (SVG / JSON / DOT)
 - **Dual-Mode CST Formatting**:
   - Full-document (*Format Document*) and selection (*Format Selection*) formatting with comment preservation, `// lark-fmt: off` / `// lark-fmt: on` suppression blocks, colon alignment, and `%import` grouping/collapsing
   - Automatic fallback to the bundled formatter whenever the Language Server is disabled (`lark.server.enabled: false`) or unavailable

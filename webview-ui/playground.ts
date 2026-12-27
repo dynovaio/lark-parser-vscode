@@ -27,18 +27,6 @@ interface IErrorPayload {
     context: string;
 }
 
-interface ISavedCase {
-    id: string;
-    name: string;
-    startRule: string;
-    parser: 'earley' | 'lalr';
-    lexer: string;
-    ambiguity: 'resolve' | 'explicit';
-    keepAllTokens: boolean;
-    maybePlaceholders: boolean;
-    input: string;
-}
-
 const vscode = getVsCodeApi();
 const sourcePill = document.getElementById('pg-source-pill')!;
 const openEditorBtn = document.getElementById('pg-open-editor') as HTMLButtonElement;
@@ -62,9 +50,6 @@ const layoutSelect = document.getElementById('pg-layout') as HTMLSelectElement;
 const orientSelect = document.getElementById('pg-orient') as HTMLSelectElement;
 const ambigWrap = document.getElementById('pg-ambig-wrap')!;
 const showAllAmbigChk = document.getElementById('pg-show-all-ambig') as HTMLInputElement;
-const caseSelect = document.getElementById('pg-case-select') as HTMLSelectElement;
-const deleteCaseBtn = document.getElementById('pg-case-delete') as HTMLButtonElement;
-const caseResultsEl = document.getElementById('pg-case-results')!;
 const zoomPctEl = document.getElementById('pg-zoom-pct')!;
 
 const zoom = attachZoomController(treeStage, (scale) => {
@@ -74,7 +59,6 @@ wireDisclosurePopover(document.getElementById('pg-options-btn'), document.getEle
 const closeExportMenu = wireDisclosurePopover(document.getElementById('pg-export-btn'), document.getElementById('pg-export-menu'));
 wireAccessibleTabs(document.querySelector('[role="tablist"]')!, () => undefined);
 
-let savedCases: ISavedCase[] = [];
 let activeParser: 'earley' | 'lalr' = 'earley';
 let isLinked = false;
 let debounceHandle: number | undefined;
@@ -85,10 +69,10 @@ function setParserMode(mode: 'earley' | 'lalr'): void {
     lalrBtn.setAttribute('aria-checked', mode === 'lalr' ? 'true' : 'false');
 }
 
-function postParse(explicitInput?: string): void {
+function postParse(): void {
     vscode.postMessage({
         type: 'parse',
-        inputText: explicitInput !== undefined ? explicitInput : (isLinked ? undefined : inputEl.value),
+        inputText: isLinked ? undefined : inputEl.value,
         startRule: startSelect.value || undefined,
         parser: activeParser,
         lexer: lexerSelect.value,
@@ -104,7 +88,7 @@ function scheduleParse(): void {
     }
     const rawDelay = Number(inputEl.dataset.debounceMs ?? '150');
     const delay = Number.isFinite(rawDelay) && rawDelay >= 0 ? rawDelay : 150;
-    debounceHandle = window.setTimeout(() => postParse(), delay);
+    debounceHandle = window.setTimeout(postParse, delay);
 }
 
 function highlightInputOffsets(startOffset?: number, endOffset?: number): void {
@@ -238,28 +222,6 @@ function syncStartRules(rules: string[], active: string): void {
     }));
 }
 
-function syncDeleteButton(): void {
-    const hasSelection = Boolean(caseSelect.value);
-    deleteCaseBtn.disabled = !hasSelection;
-    deleteCaseBtn.hidden = !hasSelection;
-}
-
-function renderCases(cases: ISavedCase[]): void {
-    savedCases = cases;
-    const prevValue = caseSelect.value;
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = cases.length > 0 ? `Select case (${cases.length})…` : 'Select case…';
-    caseSelect.replaceChildren(placeholder, ...cases.map((tc) => {
-        const opt = document.createElement('option');
-        opt.value = tc.id;
-        opt.textContent = tc.name;
-        opt.selected = tc.id === prevValue;
-        return opt;
-    }));
-    syncDeleteButton();
-}
-
 function applyLinkState(msg: Record<string, unknown>): void {
     isLinked = Boolean(msg.linked);
     inlinePane.hidden = isLinked;
@@ -268,6 +230,27 @@ function applyLinkState(msg: Record<string, unknown>): void {
     sourcePill.textContent = isLinked
         ? `${String(msg.fileName ?? 'input')} · Ln ${String(msg.line ?? 1)}:${String(msg.character ?? 1)}`
         : 'Inline input';
+}
+
+function applySyncedConfig(msg: Record<string, unknown>): void {
+    if (typeof msg.startRule === 'string') {
+        startSelect.value = msg.startRule;
+    }
+    if (msg.parser === 'earley' || msg.parser === 'lalr') {
+        setParserMode(msg.parser);
+    }
+    if (typeof msg.lexer === 'string') {
+        lexerSelect.value = msg.lexer;
+    }
+    if (typeof msg.ambiguity === 'string') {
+        ambiguitySelect.value = msg.ambiguity;
+    }
+    if (typeof msg.keepAllTokens === 'boolean') {
+        keepTokensChk.checked = msg.keepAllTokens;
+    }
+    if (typeof msg.maybePlaceholders === 'boolean') {
+        placeholdersChk.checked = msg.maybePlaceholders;
+    }
 }
 
 function handleParseResult(msg: Record<string, unknown>): void {
@@ -294,9 +277,10 @@ unlinkBtn.addEventListener('click', () => vscode.postMessage({ type: 'unlinkInpu
 earleyBtn.addEventListener('click', () => { setParserMode('earley'); postParse(); });
 lalrBtn.addEventListener('click', () => { setParserMode('lalr'); postParse(); });
 for (const control of [startSelect, lexerSelect, ambiguitySelect, keepTokensChk, placeholdersChk]) {
-    control.addEventListener('change', () => postParse());
+    control.addEventListener('change', postParse);
 }
-document.getElementById('pg-run')?.addEventListener('click', () => postParse());
+document.getElementById('pg-run')?.addEventListener('click', postParse);
+document.getElementById('pg-case-save')?.addEventListener('click', () => vscode.postMessage({ type: 'promptSaveCase' }));
 
 const emitViewOptions = (): void => {
     vscode.postMessage({ type: 'setViewOptions', layoutMode: layoutSelect.value, orientation: orientSelect.value, showAllAmbigBranches: showAllAmbigChk.checked });
@@ -320,41 +304,14 @@ document.getElementById('pg-copy-pretty')?.addEventListener('click', () => {
     }
 });
 
-caseSelect.addEventListener('change', () => {
-    syncDeleteButton();
-    const selected = savedCases.find((c) => c.id === caseSelect.value);
-    if (!selected) {
-        return;
-    }
-    inputEl.value = selected.input;
-    startSelect.value = selected.startRule;
-    setParserMode(selected.parser);
-    lexerSelect.value = selected.lexer;
-    ambiguitySelect.value = selected.ambiguity;
-    keepTokensChk.checked = selected.keepAllTokens;
-    placeholdersChk.checked = selected.maybePlaceholders;
-    postParse(selected.input);
-});
-document.getElementById('pg-case-save')?.addEventListener('click', () => vscode.postMessage({ type: 'promptSaveCase', testCaseId: caseSelect.value || undefined }));
-deleteCaseBtn.addEventListener('click', () => {
-    if (caseSelect.value) {
-        vscode.postMessage({ type: 'deleteCase', testCaseId: caseSelect.value });
-    }
-});
-document.getElementById('pg-case-run-all')?.addEventListener('click', () => vscode.postMessage({ type: 'runAllCases' }));
-
 window.addEventListener('message', (event) => {
     const msg = event.data as Record<string, unknown>;
     const handlers: Readonly<Record<string, () => void>> = {
         result: () => handleParseResult(msg),
         treeUpdate: () => renderTree(String(msg.treeSvg ?? '')),
-        cases: () => renderCases((msg.cases as ISavedCase[]) ?? []),
         linkState: () => applyLinkState(msg),
-        setInput: () => { inputEl.value = String(msg.inputText ?? ''); },
-        caseResults: () => {
-            const results = (msg.results as Array<{ name: string; pass: boolean; detail: string }>) ?? [];
-            caseResultsEl.replaceChildren(...results.map((r) => createEl('span', r.pass ? 'case-pass' : 'case-fail', `${r.pass ? '✔' : '✘'} ${r.name} (${r.detail})`)));
-        }
+        syncConfig: () => applySyncedConfig(msg),
+        setInput: () => { inputEl.value = String(msg.inputText ?? ''); }
     };
     handlers[String(msg.type)]?.();
 });

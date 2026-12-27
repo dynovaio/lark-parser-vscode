@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { LarkClient } from '../language-server';
 import { exportParseTreeDot, exportParseTreeJson, getParseTreeSvgStyles, renderParseTreeSvg } from '../visualization/parseTreeRenderer';
 import { treeHasAmbiguity } from '../visualization/playgroundHelpers';
-import { deleteTestCase, loadTestCases, upsertTestCase } from '../visualization/testCaseStore';
+import { upsertTestCase } from '../visualization/testCaseStore';
 import type { ILarkParsePreviewResponse, ILarkSavedTestCase } from '../visualization/types';
 import { createWebviewPanel, getWorkspaceRootForUri, navigateToLarkLocation, resolveActiveLarkDocument, saveExportedContent, SHARED_WEBVIEW_CSS } from './panelHelpers';
 import { ILinkedInputState, PlaygroundInputLink } from './PlaygroundInputLink';
@@ -111,12 +111,7 @@ function buildConfigRow(): string {
       <button id="pg-parser-lalr" type="button" role="radio" data-parser="lalr" aria-checked="false">LALR</button>
     </div>
   </div>
-  <div class="pg-group" role="group" aria-label="Saved test cases">
-    <label for="pg-case-select">Cases</label><select id="pg-case-select"><option value="">Select case…</option></select>
-    <button id="pg-case-save" type="button">Save</button>
-    <button id="pg-case-delete" class="btn-ghost" type="button" disabled hidden>Delete</button>
-    <button id="pg-case-run-all" type="button">▶ Run All</button>
-  </div>
+  <button id="pg-case-save" type="button">+ Save as Test Case</button>
 </div>`;
 }
 
@@ -146,7 +141,6 @@ function buildTreeToolbar(): string {
 function buildPlaygroundBody(debounceMs: number): string {
     return `${buildHeaderRow()}
 ${buildConfigRow()}
-<div id="pg-case-results" class="pg-case-results" aria-live="polite"></div>
 <div class="pg-body">
   <section id="pg-inline-pane" class="pg-inline-pane" aria-label="Inline test input">
     <textarea id="pg-input" class="pg-textarea" data-debounce-ms="${debounceMs}" aria-label="Test input" spellcheck="false" placeholder="Type sample input here, or click 'Open in Editor' for line numbers, multi-cursor, and native diagnostics…"></textarea>
@@ -213,17 +207,20 @@ export class PlaygroundPanel implements vscode.Disposable {
     private selectedAmbigBranches: Record<string, number> = {};
     private lastResponse: ILarkParsePreviewResponse | undefined;
     private debounceTimer: NodeJS.Timeout | undefined;
+    private onTestCaseSaved?: (grammarUri: vscode.Uri) => void;
 
     private constructor(
         private readonly extensionUri: vscode.Uri,
         private readonly client: LarkClient,
         uri?: string,
         startRule?: string,
-        initialInput?: string
+        initialInput?: string,
+        onTestCaseSaved?: (grammarUri: vscode.Uri) => void
     ) {
         this.currentUri = uri;
         this.startRule = startRule;
         this.inputText = initialInput ?? '';
+        this.onTestCaseSaved = onTestCaseSaved;
         const debounceMs = vscode.workspace.getConfiguration('lark').get<number>('playground.debounce', 150);
         this.panel = createWebviewPanel(this.extensionUri, 'larkLivePlayground', 'Lark Live Playground', 'playground.js', PLAYGROUND_STYLES, buildPlaygroundBody(debounceMs));
         this.inputLink = new PlaygroundInputLink(
@@ -245,7 +242,14 @@ export class PlaygroundPanel implements vscode.Disposable {
         }));
     }
 
-    public static show(extensionUri: vscode.Uri, client: LarkClient, explicitUri?: string | vscode.Uri, explicitRuleName?: string, initialInput?: string): PlaygroundPanel {
+    public static show(
+        extensionUri: vscode.Uri,
+        client: LarkClient,
+        explicitUri?: string | vscode.Uri,
+        explicitRuleName?: string,
+        initialInput?: string,
+        onTestCaseSaved?: (grammarUri: vscode.Uri) => void
+    ): PlaygroundPanel {
         const doc = resolveActiveLarkDocument(explicitUri);
         const docUri = doc?.uri.toString() ?? (typeof explicitUri === 'string' ? explicitUri : explicitUri?.toString());
         if (PlaygroundPanel.currentPanel) {
@@ -256,17 +260,39 @@ export class PlaygroundPanel implements vscode.Disposable {
             if (explicitRuleName) {
                 panel.startRule = explicitRuleName;
             }
+            if (onTestCaseSaved) {
+                panel.onTestCaseSaved = onTestCaseSaved;
+            }
             panel.panel.reveal(vscode.ViewColumn.Beside, true);
             if (initialInput !== undefined) {
                 void panel.applyInputText(initialInput);
             }
-            void panel.sendSavedCases();
             void panel.runParse();
             return panel;
         }
-        const created = new PlaygroundPanel(extensionUri, client, docUri, explicitRuleName, initialInput);
+        const created = new PlaygroundPanel(extensionUri, client, docUri, explicitRuleName, initialInput, onTestCaseSaved);
         PlaygroundPanel.currentPanel = created;
         return created;
+    }
+
+    public async applyTestCase(tc: ILarkSavedTestCase): Promise<void> {
+        this.startRule = tc.startRule;
+        this.parser = tc.parser;
+        this.lexer = tc.lexer;
+        this.ambiguity = tc.ambiguity;
+        this.keepAllTokens = tc.keepAllTokens;
+        this.maybePlaceholders = tc.maybePlaceholders;
+        await this.applyInputText(tc.input);
+        await this.panel.webview.postMessage({
+            type: 'syncConfig',
+            startRule: tc.startRule,
+            parser: tc.parser,
+            lexer: tc.lexer,
+            ambiguity: tc.ambiguity,
+            keepAllTokens: tc.keepAllTokens,
+            maybePlaceholders: tc.maybePlaceholders
+        });
+        await this.runParse();
     }
 
     public getPanel(): vscode.WebviewPanel {
@@ -306,11 +332,6 @@ export class PlaygroundPanel implements vscode.Disposable {
         return root ? { root, grammarPath: uri.fsPath } : undefined;
     }
 
-    private async sendSavedCases(): Promise<void> {
-        const paths = this.getWorkspaceAndGrammarPath();
-        await this.panel.webview.postMessage({ type: 'cases', cases: paths ? loadTestCases(paths.root, paths.grammarPath) : [] });
-    }
-
     private renderTreeSvg(): string {
         const tree = this.lastResponse?.parseTree;
         if (!tree) {
@@ -335,26 +356,11 @@ export class PlaygroundPanel implements vscode.Disposable {
         await this.panel.webview.postMessage(buildResultPayload(this.lastResponse, this.startRule ?? '', treeSvg));
     }
 
-    private async runAllSavedCases(): Promise<void> {
-        const paths = this.getWorkspaceAndGrammarPath();
-        if (!paths || !this.currentUri) {
-            return;
-        }
-        const results: Array<{ id: string; name: string; pass: boolean; detail: string }> = [];
-        for (const tc of loadTestCases(paths.root, paths.grammarPath)) {
-            const res = await this.client.getParsePreview(this.currentUri, { inputText: tc.input, startRule: tc.startRule, parser: tc.parser, lexer: tc.lexer, ambiguity: tc.ambiguity, keepAllTokens: tc.keepAllTokens, maybePlaceholders: tc.maybePlaceholders });
-            const actualOk = Boolean(res?.ok);
-            results.push({ id: tc.id, name: tc.name, pass: actualOk === (tc.expectedOk ?? true), detail: actualOk ? 'ok' : (res?.error?.kind ?? 'error') });
-        }
-        await this.panel.webview.postMessage({ type: 'caseResults', results });
-    }
-
     public async handleMessage(msg: IPlaygroundMessage): Promise<void> {
         const actions: Readonly<Record<string, () => Promise<void>>> = {
             ready: async () => {
                 await this.postLinkState(this.inputLink.getState());
                 await this.panel.webview.postMessage({ type: 'setInput', inputText: this.inputText });
-                await this.sendSavedCases();
                 await this.runParse();
             },
             parse: async () => {
@@ -369,10 +375,8 @@ export class PlaygroundPanel implements vscode.Disposable {
             toggleCollapse: () => this.toggleCollapse(msg.nodeId),
             selectAmbigBranch: () => this.selectAmbigBranch(msg.ambigId, msg.ambigIndex),
             navigateToRange: () => navigateToLarkLocation(msg.uri, msg.line, msg.character, true),
-            promptSaveCase: () => this.handlePromptSaveCase(msg.testCaseId),
+            promptSaveCase: () => this.handlePromptSaveCase(),
             saveCase: () => this.handleSaveCase(msg.testCase),
-            deleteCase: () => this.handleDeleteCase(msg.testCaseId),
-            runAllCases: () => this.runAllSavedCases(),
             exportSvg: () => this.exportTree('svg'),
             exportJson: () => this.exportTree('json'),
             exportDot: () => this.exportTree('dot')
@@ -453,31 +457,31 @@ export class PlaygroundPanel implements vscode.Disposable {
         }
     }
 
-    private async handlePromptSaveCase(testCaseId: string | undefined): Promise<void> {
+    private async handlePromptSaveCase(): Promise<void> {
         const paths = this.getWorkspaceAndGrammarPath();
         if (!paths) {
             return;
         }
-        const existing = testCaseId ? loadTestCases(paths.root, paths.grammarPath).find((c) => c.id === testCaseId) : undefined;
-        const name = await vscode.window.showInputBox({ prompt: 'Enter a name for this test case', value: existing?.name ?? '' });
-        if (name && name.trim()) {
-            await this.handleSaveCase({ id: existing?.id, name: name.trim() });
+        const expectedOk = this.lastResponse?.ok ?? true;
+        const name = await vscode.window.showInputBox({
+            prompt: `Enter a name for this test case (expects ${expectedOk ? 'valid parse' : 'parse error'})`
+        });
+        if (name?.trim()) {
+            await this.handleSaveCase({ name: name.trim() });
         }
     }
 
     private async handleSaveCase(raw: Partial<ILarkSavedTestCase> | undefined): Promise<void> {
         const paths = this.getWorkspaceAndGrammarPath();
-        if (!paths || !raw?.name?.trim()) {
+        if (!paths || !raw?.name?.trim() || !this.currentUri) {
             return;
         }
         const entry: ILarkSavedTestCase = { id: raw.id?.trim() ? raw.id.trim() : `case-${Date.now()}`, name: raw.name.trim(), startRule: this.startRule ?? 'start', parser: this.parser, lexer: this.lexer, ambiguity: this.ambiguity, keepAllTokens: this.keepAllTokens, maybePlaceholders: this.maybePlaceholders, input: this.inputText, expectedOk: this.lastResponse?.ok ?? true };
-        await this.panel.webview.postMessage({ type: 'cases', cases: upsertTestCase(paths.root, paths.grammarPath, entry) });
-    }
-
-    private async handleDeleteCase(testCaseId: string | undefined): Promise<void> {
-        const paths = this.getWorkspaceAndGrammarPath();
-        if (paths && testCaseId) {
-            await this.panel.webview.postMessage({ type: 'cases', cases: deleteTestCase(paths.root, paths.grammarPath, testCaseId) });
+        upsertTestCase(paths.root, paths.grammarPath, entry);
+        this.onTestCaseSaved?.(vscode.Uri.parse(this.currentUri));
+        const action = await vscode.window.showInformationMessage(`Saved test case "${entry.name}".`, 'Show in Testing');
+        if (action === 'Show in Testing') {
+            void vscode.commands.executeCommand('workbench.view.testing.focus');
         }
     }
 

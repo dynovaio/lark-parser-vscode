@@ -55,6 +55,30 @@ function normalizeTestCase(raw: unknown): ILarkSavedTestCase | undefined {
     };
 }
 
+export function listTestCaseFiles(workspaceRootFsPath: string): string[] {
+    const rootDir = path.resolve(workspaceRootFsPath, '.vscode', 'lark-tests');
+    if (!fs.existsSync(rootDir)) {
+        return [];
+    }
+    try {
+        const entries = fs.readdirSync(rootDir, { withFileTypes: true });
+        const keys: string[] = [];
+        for (const entry of entries) {
+            if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== '.json') {
+                continue;
+            }
+            const resolved = path.resolve(rootDir, entry.name);
+            if (!resolved.startsWith(rootDir + path.sep)) {
+                continue;
+            }
+            keys.push(path.basename(entry.name, '.json'));
+        }
+        return keys.sort();
+    } catch {
+        return [];
+    }
+}
+
 export function loadTestCases(
     workspaceRootFsPath: string,
     grammarFsPath: string
