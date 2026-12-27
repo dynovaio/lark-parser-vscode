@@ -123,7 +123,7 @@ function buildTreeToolbar(): string {
   <span class="spacer"></span>
   <div class="zoom-group" role="group" aria-label="Zoom controls">
     <button id="pg-zoom-out" type="button" aria-label="Zoom out">−</button>
-    <span id="pg-zoom-pct" class="zoom-pct">100%</span>
+    <button id="pg-zoom-pct" class="zoom-pct" type="button" title="Reset zoom to 100%">100%</button>
     <button id="pg-zoom-in" type="button" aria-label="Zoom in">+</button>
     <button id="pg-zoom-reset" type="button">Fit</button>
   </div>
@@ -273,6 +273,14 @@ export class PlaygroundPanel implements vscode.Disposable {
         const created = new PlaygroundPanel(extensionUri, client, docUri, explicitRuleName, initialInput, onTestCaseSaved);
         PlaygroundPanel.currentPanel = created;
         return created;
+    }
+
+    public getInputForGrammar(grammarFsPath: string): string | undefined {
+        if (!this.currentUri) {
+            return undefined;
+        }
+        const targetUri = vscode.Uri.file(grammarFsPath).toString();
+        return this.currentUri === targetUri ? this.inputText : undefined;
     }
 
     public async applyTestCase(tc: ILarkSavedTestCase): Promise<void> {

@@ -22,7 +22,24 @@ import {
     State,
     TransportKind
 } from 'vscode-languageclient/node';
+import type {
+    ILarkDocumentAliasesOptions,
+    ILarkDocumentAliasesResponse,
+    ILarkGeneratePythonStubsOptions,
+    ILarkGeneratePythonStubsResponse,
+    ILarkGenerateSentencesOptions,
+    ILarkGenerateSentencesResponse,
+    ILarkGenerateStandaloneOptions,
+    ILarkGenerateStandaloneResponse
+} from './codegen/types';
 import { ISerializedRange } from './commands';
+import type {
+    ILarkDebugSnapshot,
+    ILarkDebugStartOptions,
+    ILarkDebugStopResponse,
+    LarkDebugBreakpoint,
+    LarkDebugGranularity
+} from './debug/types';
 import { extensionLogger } from './logger';
 import { ILarkImportEntryPayload } from './providers/LarkImportProvider';
 import {
@@ -327,6 +344,156 @@ export class LarkClient implements Disposable {
             );
             return undefined;
         }
+    }
+
+    private async sendCustomRequest<TResponse>(
+        method: string,
+        params: Record<string, unknown>,
+        contextLabel: string
+    ): Promise<TResponse | undefined> {
+        if (!this.client || !this.isRunning()) {
+            return undefined;
+        }
+        try {
+            return await this.client.sendRequest<TResponse>(method, params);
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting ${method}${contextLabel ? ` for ${contextLabel}` : ''}: ${(error as Error).message}`
+            );
+            return undefined;
+        }
+    }
+
+    async getDocumentAliases(
+        uri: string,
+        options?: ILarkDocumentAliasesOptions
+    ): Promise<ILarkDocumentAliasesResponse | undefined> {
+        return this.sendCustomRequest<ILarkDocumentAliasesResponse>(
+            'lark/documentAliases',
+            {
+                textDocument: { uri },
+                includeImported: options?.includeImported ?? true,
+                keepAllTokens: options?.keepAllTokens ?? false
+            },
+            uri
+        );
+    }
+
+    async generatePythonStubs(
+        uri: string,
+        options?: ILarkGeneratePythonStubsOptions
+    ): Promise<ILarkGeneratePythonStubsResponse | undefined> {
+        return this.sendCustomRequest<ILarkGeneratePythonStubsResponse>(
+            'lark/generatePythonStubs',
+            {
+                textDocument: { uri },
+                style: options?.style ?? 'transformer',
+                className: options?.className,
+                includeImported: options?.includeImported ?? true,
+                keepAllTokens: options?.keepAllTokens ?? false,
+                includeDocstrings: options?.includeDocstrings ?? true
+            },
+            uri
+        );
+    }
+
+    async generateStandalone(
+        uri: string,
+        options?: ILarkGenerateStandaloneOptions
+    ): Promise<ILarkGenerateStandaloneResponse | undefined> {
+        return this.sendCustomRequest<ILarkGenerateStandaloneResponse>(
+            'lark/generateStandalone',
+            {
+                textDocument: { uri },
+                format: options?.format ?? 'python',
+                startRules: options?.startRules,
+                lexer: options?.lexer ?? 'contextual',
+                compress: options?.compress ?? false,
+                keepAllTokens: options?.keepAllTokens ?? false,
+                maybePlaceholders: options?.maybePlaceholders ?? false
+            },
+            uri
+        );
+    }
+
+    async generateSentences(
+        uri: string,
+        options?: ILarkGenerateSentencesOptions
+    ): Promise<ILarkGenerateSentencesResponse | undefined> {
+        return this.sendCustomRequest<ILarkGenerateSentencesResponse>(
+            'lark/generateSentences',
+            {
+                textDocument: { uri },
+                startRule: options?.startRule,
+                count: options?.count ?? 10,
+                maxDepth: options?.maxDepth ?? 15,
+                maxRepeat: options?.maxRepeat ?? 3,
+                convergenceFactor: options?.convergenceFactor ?? 0.6,
+                seed: options?.seed,
+                joinWith: options?.joinWith,
+                asciiOnly: options?.asciiOnly ?? true,
+                verifyParse: options?.verifyParse ?? true,
+                includeInvalid: options?.includeInvalid ?? false
+            },
+            uri
+        );
+    }
+
+    async debugStart(
+        uri: string,
+        options: ILarkDebugStartOptions
+    ): Promise<ILarkDebugSnapshot | undefined> {
+        return this.sendCustomRequest<ILarkDebugSnapshot>(
+            'lark/debug/start',
+            {
+                textDocument: { uri },
+                input: options.input,
+                startRule: options.startRule,
+                parser: options.parser ?? 'lalr',
+                lexer: options.lexer ?? 'contextual',
+                keepAllTokens: options.keepAllTokens ?? false,
+                breakpoints: options.breakpoints
+            },
+            uri
+        );
+    }
+
+    async debugStep(
+        sessionId: string,
+        granularity: LarkDebugGranularity,
+        breakpoints?: LarkDebugBreakpoint[]
+    ): Promise<ILarkDebugSnapshot | undefined> {
+        return this.sendCustomRequest<ILarkDebugSnapshot>(
+            'lark/debug/step',
+            {
+                sessionId,
+                granularity,
+                breakpoints
+            },
+            sessionId
+        );
+    }
+
+    async debugState(
+        sessionId: string,
+        breakpoints?: LarkDebugBreakpoint[]
+    ): Promise<ILarkDebugSnapshot | undefined> {
+        return this.sendCustomRequest<ILarkDebugSnapshot>(
+            'lark/debug/state',
+            {
+                sessionId,
+                breakpoints
+            },
+            sessionId
+        );
+    }
+
+    async debugStop(sessionId: string): Promise<ILarkDebugStopResponse | undefined> {
+        return this.sendCustomRequest<ILarkDebugStopResponse>(
+            'lark/debug/stop',
+            { sessionId },
+            sessionId
+        );
     }
 
     async getRefactoringEdits(

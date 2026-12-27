@@ -179,7 +179,7 @@ async function withBundledLspSession(
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.8.0) and formatter (0.4.0)', () => {
+    it('reports expected bundled versions for language server (0.9.0) and formatter (0.4.0)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -189,8 +189,9 @@ describe('Bundled Python Bridges and Static Assets', () => {
             { encoding: 'utf8' }
         ).trim();
 
-        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.8.0');
+        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.9.0');
         assert.strictEqual(fmtVersion, '0.4.0');
+        assert.ok(fs.existsSync(path.join(ROOT_DIR, 'bundled', 'libs', 'interegular')));
     });
 
     it('formats full documents, ranges, suppression blocks, CRLF input, and relative imports', () => {
@@ -344,12 +345,12 @@ describe('Bundled Python Bridges and Static Assets', () => {
             ''
         ].join('\n');
         await withBundledLspSession(
-            'lark-vscode-phase2-',
-            { 'phase2.lark': grammarText },
+            'lark-vscode-refactoring-',
+            { 'refactoring.lark': grammarText },
             { lark: { analysis: { diagnosticsDebounce: 0, modelDebounce: 0 } } },
             async ({ uris, sendRpc, waitForMessage, openDoc }) => {
-                const grammarUri = uris['phase2.lark'];
-                openDoc('phase2.lark');
+                const grammarUri = uris['refactoring.lark'];
+                openDoc('refactoring.lark');
                 await waitForMessage(
                     (m) =>
                         m.method === 'textDocument/publishDiagnostics' &&
@@ -554,6 +555,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
             'lark.rules',
             'lark.terminals',
             'lark.imports',
+            'lark.aliases',
             'lark.improvements'
         ]);
 

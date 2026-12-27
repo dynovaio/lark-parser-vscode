@@ -4,6 +4,7 @@ import { LarkRule } from '../providers/LarkRuleProvider';
 import { GraphPanel } from './GraphPanel';
 import { PlaygroundPanel } from './PlaygroundPanel';
 import { RailroadDiagramPanel } from './RailroadDiagramPanel';
+import { SentenceGeneratorPanel } from './SentenceGeneratorPanel';
 
 function resolveRuleArgument(arg: unknown): string | undefined {
     if (typeof arg === 'string' && arg.trim()) {
@@ -65,6 +66,14 @@ export function registerWebviewCommands(
                 const ruleName = resolveRuleArgument(secondArg) ?? (uri ? undefined : resolveRuleArgument(firstArg));
                 const initialInput = typeof thirdArg === 'string' ? thirdArg : undefined;
                 return PlaygroundPanel.show(context.extensionUri, client, uri, ruleName, initialInput, onTestCaseSaved);
+            }
+        ),
+        vscode.commands.registerCommand(
+            `${languageServerModule}.generateSentences`,
+            (firstArg?: unknown, secondArg?: unknown) => {
+                const uri = resolveUriArgument(firstArg);
+                const ruleName = resolveRuleArgument(secondArg) ?? (uri ? undefined : resolveRuleArgument(firstArg));
+                return SentenceGeneratorPanel.show(context.extensionUri, client, uri, ruleName, onTestCaseSaved);
             }
         )
     ];

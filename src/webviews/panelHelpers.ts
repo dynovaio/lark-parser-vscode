@@ -267,6 +267,30 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
     overflow: auto;
     padding: 12px;
     background: var(--vscode-editor-background);
+    cursor: grab;
+}
+.canvas-stage.is-panning {
+    cursor: grabbing;
+    user-select: none;
+}
+.zoom-group {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #94a3b8));
+    border-radius: 4px;
+    overflow: hidden;
+}
+.zoom-group button {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 3px 7px;
+}
+.zoom-pct {
+    font-size: 11px;
+    min-width: 42px;
+    text-align: center;
+    color: var(--vscode-descriptionForeground);
 }
 .canvas-stage svg {
     display: block;

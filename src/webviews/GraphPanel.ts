@@ -63,9 +63,12 @@ function buildGraphBody(tab: GraphTab): string {
     <input id="gr-rule-filter" type="search" placeholder="Filter by rule..." />
   </span>
   <span class="spacer"></span>
-  <button id="gr-zoom-out" type="button" aria-label="Zoom out">-</button>
-  <button id="gr-zoom-reset" type="button">Fit</button>
-  <button id="gr-zoom-in" type="button" aria-label="Zoom in">+</button>
+  <div class="zoom-group" role="group" aria-label="Zoom controls">
+    <button id="gr-zoom-out" type="button" aria-label="Zoom out">−</button>
+    <button id="gr-zoom-pct" class="zoom-pct" type="button" title="Reset zoom to 100%">100%</button>
+    <button id="gr-zoom-in" type="button" aria-label="Zoom in">+</button>
+    <button id="gr-zoom-reset" type="button">Fit</button>
+  </div>
   <button id="gr-reset-layout" type="button">Reset Layout</button>
   <button id="gr-export-svg" type="button">Export SVG</button>
   <button id="gr-export-dot" type="button">Export DOT</button>

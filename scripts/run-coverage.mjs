@@ -186,14 +186,25 @@ async function main() {
         });
         await unitReport.run();
 
-        execFileSync('pnpm', ['exec', 'vscode-test', '--coverage'], {
-            cwd: ROOT_DIR,
-            stdio: 'inherit',
-            env: {
-                ...process.env,
-                MOCHA_XUNIT_OUTPUT: e2eJunitPath
+        try {
+            execFileSync('pnpm', ['exec', 'vscode-test', '--coverage'], {
+                cwd: ROOT_DIR,
+                stdio: 'inherit',
+                env: {
+                    ...process.env,
+                    MOCHA_XUNIT_OUTPUT: e2eJunitPath
+                }
+            });
+        } catch (error) {
+            if (fs.existsSync(e2eJunitPath)) {
+                const rawXml = fs.readFileSync(e2eJunitPath, 'utf8');
+                const failures = rawXml.match(/<testcase\b[^>]*>(?:(?!<\/testcase>)[\s\S])*?<failure[\s\S]*?<\/testcase>/g) ?? [];
+                for (const block of failures) {
+                    console.error(`[coverage] E2E failure:\n${block}`);
+                }
             }
-        });
+            throw error;
+        }
 
         const unitCovJson = path.join(unitReportDir, 'coverage-final.json');
         const e2eCovJson = path.join(COVERAGE_DIR, 'coverage-final.json');

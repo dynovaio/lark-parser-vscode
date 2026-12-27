@@ -16,7 +16,13 @@ const pinToggle = document.getElementById('rr-pin') as HTMLInputElement;
 const terminalsToggle = document.getElementById('rr-terminals') as HTMLInputElement;
 const templatesToggle = document.getElementById('rr-templates') as HTMLInputElement;
 const importedToggle = document.getElementById('rr-imported') as HTMLInputElement;
-const zoom = attachZoomController(stage);
+const zoomPctEl = document.getElementById('rr-zoom-pct')!;
+const zoom = attachZoomController(stage, {
+    onChange: (scale) => {
+        zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
+    },
+    wheelZoomRequiresModifier: () => stage.querySelectorAll('.diagram-card').length > 1
+});
 
 let diagrams: IDiagramItem[] = [];
 const expandedSlots = new Map<string, HTMLElement>();
@@ -127,7 +133,8 @@ importedToggle.addEventListener('change', emitOptions);
 
 document.getElementById('rr-zoom-in')?.addEventListener('click', () => zoom.zoomIn());
 document.getElementById('rr-zoom-out')?.addEventListener('click', () => zoom.zoomOut());
-document.getElementById('rr-zoom-reset')?.addEventListener('click', () => zoom.reset());
+document.getElementById('rr-zoom-pct')?.addEventListener('click', () => zoom.reset());
+document.getElementById('rr-zoom-reset')?.addEventListener('click', () => zoom.fit());
 document.getElementById('rr-export-svg')?.addEventListener('click', () => vscode.postMessage({ type: 'exportSvg' }));
 document.getElementById('rr-export-html')?.addEventListener('click', () => vscode.postMessage({ type: 'exportHtml' }));
 
@@ -143,6 +150,7 @@ window.addEventListener('message', (event) => {
             const svgWrap = createEl('div');
             mountSvg(svgWrap, msg.svg);
             slot.replaceChildren(title, svgWrap);
+            zoom.apply();
         }
     }
 });

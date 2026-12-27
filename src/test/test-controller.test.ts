@@ -157,6 +157,16 @@ suite('LarkTestController E2E', () => {
             await ctrl.runTests(new vscode.TestRunRequest(), fullCts.token);
             fullCts.dispose();
 
+            // debugCaseItem handles undefined and forwards valid test case to startDebugging
+            assert.strictEqual(await ctrl.debugCaseItem(undefined), false);
+            const origStartDbg = vscode.debug.startDebugging;
+            try {
+                (vscode.debug as { startDebugging: unknown }).startDebugging = async () => true;
+                assert.strictEqual(await ctrl.debugCaseItem(passItem), true);
+            } finally {
+                vscode.debug.startDebugging = origStartDbg;
+            }
+
             // Prune cold suite by deleting its sole remaining case
             assert.strictEqual(ctrl.deleteCaseItem(coldItem), true);
             assert.strictEqual(ctrl.controller.items.get(`grammar:${coldGrammarUri.toString()}`), undefined);
