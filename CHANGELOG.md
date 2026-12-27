@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.8.0 (2026-12-27)
+
+### Bug Fixes
+
+- **playground**: preserve linked editor text when changing parser options
+- **webviews**: use translucent alert and warning banners for theme contrast
+- **webviews**: move SVG styles into nonced webview stylesheet for CSP compatibility
+- **webviews**: improve dark mode contrast, keyboard a11y, debounce, and modularity
+
+### Features
+
+- **playground**: merge linked native editor, Test Explorer integration, and modern select styling
+- **testing**: integrate saved grammar tests with VS Code Test Explorer and modernize select styling
+- **playground**: add linked native input editor and redesigned ergonomic controls
+- **webviews**: merge railroad diagrams, grammar graphs, and live playground
+- **webviews**: add railroad diagrams, dependency/LALR graphs, and live playground
+
 ## v0.7.0 (2026-12-27)
 
 ### Bug Fixes
