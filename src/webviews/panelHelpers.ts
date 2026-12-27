@@ -78,9 +78,13 @@ export async function navigateToLarkLocation(
             : 0;
     try {
         const uri = vscode.Uri.parse(rawUri);
-        const doc = await vscode.workspace.openTextDocument(uri);
+        const existingEditor = vscode.window.visibleTextEditors.find(
+            (ed) => ed.document.uri.toString() === uri.toString()
+        );
+        const doc = existingEditor?.document ?? (await vscode.workspace.openTextDocument(uri));
+        const targetColumn = existingEditor?.viewColumn ?? vscode.ViewColumn.One;
         const editor = await vscode.window.showTextDocument(doc, {
-            viewColumn: vscode.ViewColumn.One,
+            viewColumn: targetColumn,
             preserveFocus
         });
         const pos = new vscode.Position(safeLine, safeChar);

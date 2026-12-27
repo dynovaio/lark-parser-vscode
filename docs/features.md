@@ -58,9 +58,9 @@ All four views stay synchronized automatically on startup, tab switches, configu
   - Drag-and-drop node positioning persisted per grammar in `workspaceState` (with **Reset Layout**), zoom/pan controls, double-click jump to definition, and **SVG** / **Graphviz DOT** export.
 - **Lark Live Playground & Parse Tree Inspector**:
   - Launch directly from the inline **`▶ Test Rule`** CodeLens (`lark.codeLens.playground.enabled`), editor title bar, editor context menu, or the **Rules** Activity Bar view.
-  - Parse sample input against your live in-memory `.lark` buffer with configurable `startRule`, `parser` (`earley` / `lalr`), `lexer`, `ambiguity` (`resolve` / `explicit`), `keep_all_tokens`, and `maybe_placeholders`.
-  - Inspect parse errors with line/column locations and expected token chips, browse the **Parse Tree (SVG)** (compact/cluster layouts, vertical/horizontal orientations, collapsible subtrees, interactive **`_ambig`** branch switcher and compare-all mode), **Token Stream** table, and **Pretty Text** output.
-  - Click any parse tree node or token row to highlight its offset range in the input and reveal its grammar definition. Save, delete, and batch-run test cases stored in `.vscode/lark-tests/<grammar>.json`. Export parse trees to **SVG**, **JSON**, or **Graphviz DOT**.
+  - Parse sample input against your live in-memory `.lark` buffer using either the compact inline input or a **linked native VS Code editor** (**`Open in Editor`** / **`Link…`** / **`Unlink`**) with full line numbers, multi-cursor, autocomplete, user keybindings, native `DiagnosticCollection` error squiggles, and live cursor status.
+  - Streamlined controls with quick **`Start`** + segmented **`Earley | LALR`** selector, collapsible **`Options ▾`** popover (`Lexer`, `Ambiguity`, `Keep all tokens`, `Maybe placeholders`), **`Cases`** management (prompted via native VS Code input box, batch **`▶ Run All`**), translucent error banners with **`Jump to error`** and expected token chips, **Parse Tree (SVG)** (compact/cluster layouts, vertical/horizontal directions, collapsible subtrees, conditional **`_ambig`** branch comparison, zoom `%`, and a single **`Export ▾`** menu for SVG/JSON/Graphviz DOT), **Token Stream** table, and **Pretty Text** output.
+  - Click any parse tree node or token row to highlight its offset range in the input (inline or linked editor) and reveal its grammar definition. Save, delete, and batch-run test cases stored in `.vscode/lark-tests/<grammar>.json`.
 
 ## Dual-Mode CST Formatting
 

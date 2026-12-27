@@ -78,7 +78,7 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type **`Lark`** to
 | **Lark: Show Railroad Diagram for All Rules** | `lark-parser.showRailroadAll` | Opens the Railroad Diagram panel showing all rules with live search filtering and export actions. |
 | **Lark: Show Rule Dependency Graph** | `lark-parser.showDependencyGraph` | Opens the interactive rule and module dependency graph with recursive cycle and reachability inspection. |
 | **Lark: Show LALR(1) State & Conflict Graph** | `lark-parser.showLalrGraph` | Opens the LALR(1) automaton state graph with item sets and shift/reduce or reduce/reduce conflict inspection. |
-| **Lark: Open Live Playground** | `lark-parser.openPlayground` | Launches the interactive Live Playground with parse tree SVG, token stream, `_ambig` branch selector, and saved test cases (`.vscode/lark-tests/<grammar>.json`). |
+| **Lark: Open Live Playground** | `lark-parser.openPlayground` | Launches the interactive Live Playground with hybrid inline or linked native editor input, native error diagnostics, `Earley`/`LALR` selector, collapsible `Options ▾` popover, parse tree SVG, token stream, `_ambig` branch switcher, `Export ▾` menu, and saved test cases (`.vscode/lark-tests/<grammar>.json`). |
 
 ## Virtual & Remote Workspaces
 

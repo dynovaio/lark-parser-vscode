@@ -8,6 +8,7 @@ interface IPanelHandle {
     refresh?: () => Promise<void>;
     runParse?: () => Promise<void>;
     handleMessage?: (msg: Record<string, unknown>) => Promise<void>;
+    getLinkedInputUri?: () => vscode.Uri | undefined;
     getPanel: () => vscode.WebviewPanel;
 }
 
@@ -129,7 +130,8 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         const pg = await vscode.commands.executeCommand<IPanelHandle>(
             'lark-parser.openPlayground',
             grammarUri,
-            'start'
+            'start',
+            '1 + 2'
         );
         assert.ok(pg, 'PlaygroundPanel should be returned');
         openedPanels.push(pg);
@@ -153,11 +155,56 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         await pg.handleMessage?.({ type: 'toggleCollapse', nodeId: 'n0' });
         await pg.handleMessage?.({ type: 'toggleCollapse', nodeId: 'n0' });
         await pg.handleMessage?.({ type: 'selectAmbigBranch', ambigId: 'n1', ambigIndex: 1 });
+
+        const origShowInputBox = vscode.window.showInputBox;
+        (vscode.window as unknown as { showInputBox: typeof vscode.window.showInputBox }).showInputBox = async () => 'Prompted add';
+        try {
+            await pg.handleMessage?.({ type: 'promptSaveCase' });
+        } finally {
+            (vscode.window as unknown as { showInputBox: typeof vscode.window.showInputBox }).showInputBox = origShowInputBox;
+        }
         await pg.handleMessage?.({ type: 'saveCase', testCase: { id: 'e2e-c1', name: 'Ambig add' } });
         await pg.handleMessage?.({ type: 'runAllCases' });
         await pg.handleMessage?.({ type: 'deleteCase', testCaseId: 'e2e-c1' });
         await pg.handleMessage?.({ type: 'navigateToRange', uri: grammarUri.toString(), line: 0, character: 0 });
         await pg.handleMessage?.({ type: 'unknown' });
+    });
+
+    test('Links a native VS Code editor buffer, publishes diagnostics, syncs offsets, and unlinks cleanly', async () => {
+        const pg = await vscode.commands.executeCommand<IPanelHandle>(
+            'lark-parser.openPlayground',
+            grammarUri,
+            'start',
+            '1 + *'
+        );
+        assert.ok(pg, 'PlaygroundPanel should be returned');
+        if (!openedPanels.includes(pg)) {
+            openedPanels.push(pg);
+        }
+
+        await pg.handleMessage?.({ type: 'openInputInEditor' });
+        const linkedUri = pg.getLinkedInputUri?.();
+        assert.ok(linkedUri, 'Expected a linked native input URI');
+
+        await pg.handleMessage?.({
+            type: 'parse',
+            inputText: '1 + *',
+            startRule: 'start',
+            parser: 'lalr'
+        });
+        const diags = vscode.languages.getDiagnostics(linkedUri);
+        assert.ok(diags.length > 0, 'Expected native parse error diagnostic on linked editor');
+
+        await pg.handleMessage?.({ type: 'focusError' });
+        await pg.handleMessage?.({ type: 'selectInputOffsets', startOffset: 0, endOffset: 3 });
+
+        await pg.handleMessage?.({ type: 'unlinkInput' });
+        assert.strictEqual(pg.getLinkedInputUri?.(), undefined, 'Linked URI should be cleared after unlink');
+        assert.strictEqual(
+            vscode.languages.getDiagnostics(linkedUri).length,
+            0,
+            'Diagnostics should be cleared after unlink'
+        );
     });
 
     test('Emits Test Rule CodeLens when enabled by default', async () => {

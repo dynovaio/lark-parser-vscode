@@ -53,54 +53,80 @@ export interface IZoomController {
     getScale(): number;
 }
 
-export function attachZoomController(stage: HTMLElement): IZoomController {
+function applyZoomSize(svg: SVGSVGElement | undefined, scale: number): void {
+    if (!svg) {
+        return;
+    }
+    const baseW = Number(svg.getAttribute('width') ?? 0);
+    const baseH = Number(svg.getAttribute('height') ?? 0);
+    if (baseW > 0 && baseH > 0) {
+        svg.style.width = `${Math.round(baseW * scale)}px`;
+        svg.style.height = `${Math.round(baseH * scale)}px`;
+    }
+}
+
+export function attachZoomController(
+    stage: HTMLElement,
+    onChange?: (scale: number) => void
+): IZoomController {
     let scale = 1;
     let activeSvg: SVGSVGElement | undefined;
-
-    const apply = (svg: SVGSVGElement | undefined): void => {
-        activeSvg = svg;
-        if (!activeSvg) {
-            return;
-        }
-        const baseW = Number(activeSvg.getAttribute('width') ?? 0);
-        const baseH = Number(activeSvg.getAttribute('height') ?? 0);
-        if (baseW > 0 && baseH > 0) {
-            activeSvg.style.width = `${Math.round(baseW * scale)}px`;
-            activeSvg.style.height = `${Math.round(baseH * scale)}px`;
-        }
+    const setScale = (next: number): void => {
+        scale = Math.max(0.25, Math.min(3.5, next));
+        applyZoomSize(activeSvg, scale);
+        onChange?.(scale);
     };
-
     stage.addEventListener(
         'wheel',
         (event) => {
-            if (!event.ctrlKey && !event.metaKey) {
-                return;
+            if (event.ctrlKey || event.metaKey) {
+                event.preventDefault();
+                setScale(scale + (event.deltaY < 0 ? 0.12 : -0.12));
             }
-            event.preventDefault();
-            scale = Math.max(0.25, Math.min(3.5, scale + (event.deltaY < 0 ? 0.12 : -0.12)));
-            apply(activeSvg);
         },
         { passive: false }
     );
-
     return {
-        apply,
-        zoomIn() {
-            scale = Math.min(3.5, scale + 0.15);
-            apply(activeSvg);
+        apply(svg) {
+            activeSvg = svg;
+            applyZoomSize(activeSvg, scale);
         },
-        zoomOut() {
-            scale = Math.max(0.25, scale - 0.15);
-            apply(activeSvg);
-        },
-        reset() {
-            scale = 1;
-            apply(activeSvg);
-        },
-        getScale() {
-            return scale;
-        }
+        zoomIn: () => setScale(scale + 0.15),
+        zoomOut: () => setScale(scale - 0.15),
+        reset: () => setScale(1),
+        getScale: () => scale
     };
+}
+
+export function wireDisclosurePopover(button: HTMLElement | null, panel: HTMLElement | null): () => void {
+    const close = (): void => {
+        if (!button || !panel) {
+            return;
+        }
+        panel.hidden = true;
+        button.setAttribute('aria-expanded', 'false');
+    };
+    if (!button || !panel) {
+        return close;
+    }
+    button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = panel.hidden;
+        panel.hidden = !willOpen;
+        button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+    document.addEventListener('click', (event) => {
+        if (!panel.hidden && !panel.contains(event.target as Node) && event.target !== button) {
+            close();
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !panel.hidden) {
+            close();
+            button.focus();
+        }
+    });
+    return close;
 }
 
 function bindTabKeyNav(
