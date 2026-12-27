@@ -141,7 +141,7 @@ suite('Python Environment Coverage Suite', () => {
             const compatScript = path.join(tmpDir, 'compat.sh');
             fs.writeFileSync(
                 compatScript,
-                '#!/bin/sh\necho \'{"ls":"0.8.0","fmt":"0.4.0"}\'\n',
+                '#!/bin/sh\necho \'{"ls":"0.9.0","fmt":"0.4.0"}\'\n',
                 { mode: 0o755 }
             );
             const compatInterp = {

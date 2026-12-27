@@ -34,7 +34,7 @@ interface IRailroadWebviewMessage {
 function buildRailroadStyles(customCss: string): string {
     return `${SHARED_WEBVIEW_CSS}
 ${getRailroadSvgStyles()}
-.diagram-card { border: 1px solid var(--vscode-panel-border, #cbd5e1); border-radius: 6px; padding: 12px; margin-bottom: 12px; background: var(--vscode-editorWidget-background); overflow-x: auto; }
+.diagram-card { border: 1px solid var(--vscode-panel-border, #cbd5e1); border-radius: 6px; padding: 12px; margin-bottom: 12px; background: var(--vscode-editorWidget-background); width: max-content; min-width: 100%; }
 .diagram-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .diagram-card-title { font-family: var(--vscode-editor-font-family, monospace); font-weight: 600; font-size: 13px; margin: 0; }
 .inline-expanded { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--vscode-panel-border, #94a3b8); }
@@ -52,9 +52,12 @@ function buildRailroadBody(expandTemplates: boolean): string {
   <label class="toggle-label"><input id="rr-templates" type="checkbox" ${checked} /> Expand templates</label>
   <label class="toggle-label"><input id="rr-imported" type="checkbox" /> Imported</label>
   <span class="spacer"></span>
-  <button id="rr-zoom-out" type="button" aria-label="Zoom out">-</button>
-  <button id="rr-zoom-reset" type="button">Fit</button>
-  <button id="rr-zoom-in" type="button" aria-label="Zoom in">+</button>
+  <div class="zoom-group" role="group" aria-label="Zoom controls">
+    <button id="rr-zoom-out" type="button" aria-label="Zoom out">−</button>
+    <button id="rr-zoom-pct" class="zoom-pct" type="button" title="Reset zoom to 100%">100%</button>
+    <button id="rr-zoom-in" type="button" aria-label="Zoom in">+</button>
+    <button id="rr-zoom-reset" type="button">Fit</button>
+  </div>
   <button id="rr-export-svg" type="button">Export SVG</button>
   <button id="rr-export-html" type="button">Export HTML</button>
 </div>

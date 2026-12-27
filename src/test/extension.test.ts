@@ -332,12 +332,12 @@ suite('Lark Extension E2E Test Suite', () => {
         assert.strictEqual(vscode.window.activeTextEditor?.selection.start.line, 1);
     });
 
-    test('supports Phase 2 LALR diagnostics, quick fixes, improvement CodeLens, and interactive refactorings', async () => {
-        const quickFixPath = path.join(tmpDir, 'phase2_quickfix.lark');
+    test('supports LALR diagnostics, quick fixes, improvement CodeLens, and interactive refactorings', async () => {
+        const quickFixPath = path.join(tmpDir, 'lalr_quickfix.lark');
         fs.writeFileSync(quickFixPath, 'start: NUMBER\n', 'utf8');
 
-        const phase2Path = path.join(tmpDir, 'phase2_e2e.lark');
-        const extractedPath = path.join(tmpDir, 'phase2_extracted.lark');
+        const refactoringPath = path.join(tmpDir, 'refactoring_e2e.lark');
+        const extractedPath = path.join(tmpDir, 'refactoring_extracted.lark');
         const source = [
             '%import common.NUMBER',
             'start: expr',
@@ -345,7 +345,7 @@ suite('Lark Extension E2E Test Suite', () => {
             'term: NUMBER',
             ''
         ].join('\n');
-        fs.writeFileSync(phase2Path, source, 'utf8');
+        fs.writeFileSync(refactoringPath, source, 'utf8');
 
         await setLarkConfig('analysis.parser', 'both');
         await setLarkConfig('codeLens.improvements.enabled', true);
@@ -376,7 +376,7 @@ suite('Lark Extension E2E Test Suite', () => {
         );
 
         // 2. Improvement CodeLens (💡), dismiss/reset, and interactive refactorings on valid grammar
-        const { doc, editor } = await openLarkDocument(phase2Path);
+        const { doc, editor } = await openLarkDocument(refactoringPath);
 
         const lenses = await expectCodeLenses(
             doc.uri,
@@ -418,7 +418,7 @@ suite('Lark Extension E2E Test Suite', () => {
             { targetUri: extractedPath, symbolNames: ['term'], preview: false }
         );
         assert.strictEqual(extractFileOk, true);
-        assert.ok(doc.getText().includes('%import .phase2_extracted'));
+        assert.ok(doc.getText().includes('%import .refactoring_extracted'));
         await doc.save();
 
         // Verify preview cloning preserves CreateFile alongside text replacements

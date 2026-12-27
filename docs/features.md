@@ -25,7 +25,7 @@ The extension pairs a comprehensive TextMate grammar (`source.lark`) with LSP Se
 
 ## Multi-File Language Server Intelligence (LSP)
 
-Powered by **`lark-parser-language-server` (`v0.8.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
+Powered by **`lark-parser-language-server` (`v0.9.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
 
 - **Diagnostics, LALR(1) Validation & Static Linting**: Two-phase analysis separating fast syntax/semantic diagnostics (`lark.analysis.diagnosticsDebounce`, default `100 ms`) from static linting and improvement discovery (`lark.analysis.modelDebounce`, default `300 ms`). Supports `"earley"` (default), `"lalr"`, and `"both"` modes via `lark.analysis.parser` and custom entry points via `lark.analysis.startRules`, reporting undefined rule or terminal references, duplicate definitions, unresolved `%import` targets, unused imports or template parameters, unreachable symbols, regex collisions/shadowing, and LALR(1) shift/reduce or reduce/reduce conflicts (with `// lark-lint: disable-next-line` inline suppression). Dependent open files automatically re-validate when an imported `.lark` grammar changes.
 - **Contextual Autocompletion**: Suggests stdlib and workspace module paths after `%import`, available exported symbols inside `%import common (...)` or after `common.`, local template parameters inside `rule{x, y}:`, rules, terminals, and directives.
@@ -38,16 +38,17 @@ Powered by **`lark-parser-language-server` (`v0.8.0`)**, the extension indexes y
   - **Inline CodeLens**: Displays live cross-file reference counts (`N references`, clickable to open VS Code's *Peek References* view), inheritance origin links (`overrides base.expr` / `extends base.expr`), and actionable lightbulb improvement lenses (`💡 ...`, toggleable via `lark.codeLens.improvements.enabled`).
   - **Document Symbols**: Populates VS Code's native Outline view, Breadcrumbs, and `Ctrl+Shift+O` (`Cmd+Shift+O`) symbol picker.
 
-## Activity Bar Views (`Rules`, `Terminals`, `Imports` & `Improvements`)
+## Activity Bar Views (`Rules`, `Terminals`, `Imports`, `Tree Aliases & Nodes` & `Improvements`)
 
-The extension adds a dedicated **Lark** icon to the VS Code Activity Bar containing four synchronized tree views:
+The extension adds a dedicated **Lark** icon to the VS Code Activity Bar containing five synchronized tree views:
 
 - **Rules**: Lists all grammar rules (`SymbolKind.Method`) in the active `.lark` editor.
 - **Terminals**: Lists all terminal definitions (`SymbolKind.Constant`) in the active `.lark` editor.
 - **Imports**: Displays a two-level hierarchy of every `%import` module (`stdlib`, resolved workspace filename, or `unresolved`) and its imported symbols (`WS`, `expr -> base_expr`). Clicking a module or symbol opens the target grammar file directly at its definition.
+- **Tree Aliases & Nodes**: Lists the runtime AST nodes emitted by the grammar (`-> alias`, fixed `rule`, and conditional `?rule`) with arity and signature hints, expandable navigation across all local and imported producer branches, and a collapsed **Inlined Helpers (not emitted)** section for `_rule` wrappers.
 - **Improvements**: Lists structural improvement suggestions from the Language Server (such as left-factoring common prefixes, extracting repeated literals into terminals, inlining bridge rules, collapsing imports, or converting patterns to templates). Supports inline **Apply** (`$(wand)`) and **Dismiss** (`$(close)`) actions, persists dismissed IDs per grammar in `workspaceState` (synchronized with server CodeLenses), and provides **Reset Dismissed Improvements** (`$(refresh)`) in the view title bar.
 
-All four views stay synchronized automatically on startup, tab switches, configuration changes (`lark.grammar.importPaths`, `lark.analysis.*`, `lark.codeLens.improvements.enabled`), and live edits (aligned to `lark.analysis.modelDebounce`), and clear cleanly when switching away from `.lark` files.
+All five views stay synchronized automatically on startup, tab switches, configuration changes (`lark.grammar.importPaths`, `lark.analysis.*`, `lark.codeLens.improvements.enabled`), and live edits (aligned to `lark.analysis.modelDebounce`), and clear cleanly when switching away from `.lark` files.
 
 ## Visual Diagrams & Live Playground
 
@@ -60,8 +61,15 @@ All four views stay synchronized automatically on startup, tab switches, configu
   - Launch directly from the inline **`▶ Test Rule`** CodeLens (`lark.codeLens.playground.enabled`), editor title bar, editor context menu, or the **Rules** Activity Bar view.
   - Parse sample input against your live in-memory `.lark` buffer using either the compact inline input or a **linked native VS Code editor** (**`Open in Editor`** / **`Link…`** / **`Unlink`**) with full line numbers, multi-cursor, autocomplete, user keybindings, native `DiagnosticCollection` error squiggles, and live cursor status.
   - Streamlined controls with quick **`Start`** + segmented **`Earley | LALR`** selector, collapsible **`Options ▾`** popover (`Lexer`, `Ambiguity`, `Keep all tokens`, `Maybe placeholders`), **`+ Save as Test Case`** (prompted via native VS Code input box and persisted in `.vscode/lark-tests/<grammar>.json`), translucent error banners with **`Jump to error`** and expected token chips, **Parse Tree (SVG)** (compact/cluster layouts, vertical/horizontal directions, collapsible subtrees, conditional **`_ambig`** branch comparison, zoom `%`, and a single **`Export ▾`** menu for SVG/JSON/Graphviz DOT), **Token Stream** table, and **Pretty Text** output.
-  - **Native VS Code Test Explorer Integration (`Testing`)**: Browse, filter, run individually or in batch, and inspect failures for all saved grammar test cases in `.vscode/lark-tests/*.json` with inline **`Open in Live Playground`** and **`Delete Test Case`** actions.
+  - **Native VS Code Test Explorer Integration (`Testing`)**: Browse, filter, run individually or in batch, and inspect failures for all saved grammar test cases in `.vscode/lark-tests/*.json` with inline **`Open in Live Playground`**, **`Debug Test Case (LALR)`**, and **`Delete Test Case`** actions.
   - Click any parse tree node or token row to highlight its offset range in the input (inline or linked editor) and reveal its grammar definition.
+
+## Code Generation, Sample Sentences & Interactive LALR(1) Debugger
+
+- **Typed Python Transformer / Visitor Generator**: Run **`Lark: Generate Typed Python Transformer / Visitor...`** to produce `lark.Transformer`, `@v_args(inline=True)`, or `ast_utils.Ast` + `Visitor` skeletons directly into a Python editor.
+- **Standalone LALR(1) Parser Export**: Run **`Lark: Export Standalone LALR(1) Parser (.py / .json)...`** to generate zero-dependency Python parsers (normal or compressed) or pure-JSON `lark-lalr-v1` tables (no `pickle`), with optional regeneration on save via `lark.codegen.standaloneOnSave`.
+- **Sample Sentence Generator**: Generate reproducible seeded example inputs for any start rule, then send any sentence to **Live Playground**, save it to the **Testing** explorer, copy as **`@pytest.mark.parametrize`**, or export JSON.
+- **Inline LALR(1) Step-by-Step Debugger (`lark-debug`)**: Set breakpoints in `.lark` rules, aliases, or terminals and press **`F5`** (no `launch.json` required) to step through **`F10`** (Token Shift), **`F11`** (Micro Shift/Reduce), **`Shift+F11`** (Rule Reduce), and **`F5`** (Continue) while inspecting the **Lookahead & Action**, **Value Stack**, **LR(1) State Stack**, and **Consumed Tokens**.
 
 ## Dual-Mode CST Formatting
 
@@ -70,7 +78,7 @@ Formatting is powered by **`lark-parser-formatter` (`v0.4.0`)**, a Concrete Synt
 ```mermaid
 flowchart LR
     Editor["VS Code Format Document / Selection"] --> Check{"Is Lark Language Server running?"}
-    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.8.0)"]
+    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.9.0)"]
     Check -- "No (Disabled or Stopped)" --> Fallback["Fallback Formatting Provider<br/>(bundled/formatter_entrypoint.py)"]
     LSP --> Engine["lark-parser-formatter v0.4.0"]
     Fallback --> Engine

@@ -10,6 +10,7 @@ import {
 } from 'vscode';
 import { LarkClient } from './language-server';
 import { extensionLogger } from './logger';
+import { LarkAliasProvider } from './providers/LarkAliasProvider';
 import { LarkImportProvider } from './providers/LarkImportProvider';
 import { LarkImprovementProvider } from './providers/LarkImprovementProvider';
 import { LarkRuleProvider } from './providers/LarkRuleProvider';
@@ -37,13 +38,25 @@ export function registerPopulateViewDisposable<T extends TreeItem>(
     return window.registerTreeDataProvider<T>(viewId, dataProvider);
 }
 
+export interface ISymbolViewProviders {
+    ruleProvider: LarkRuleProvider;
+    terminalProvider: LarkTerminalProvider;
+    importProvider: LarkImportProvider;
+    improvementProvider: LarkImprovementProvider;
+    aliasProvider?: LarkAliasProvider;
+}
+
 export function registerSymbolViewsSyncDisposable(
     client: LarkClient,
-    ruleProvider: LarkRuleProvider,
-    terminalProvider: LarkTerminalProvider,
-    importProvider: LarkImportProvider,
-    improvementProvider: LarkImprovementProvider
+    providers: ISymbolViewProviders
 ): ISymbolViewsSyncController {
+    const {
+        ruleProvider,
+        terminalProvider,
+        importProvider,
+        improvementProvider,
+        aliasProvider
+    } = providers;
     let debounceTimer: NodeJS.Timeout | undefined;
 
     const clearDebounce = (): void => {
@@ -58,6 +71,7 @@ export function registerSymbolViewsSyncDisposable(
         terminalProvider.clear();
         importProvider.clear();
         improvementProvider.clear();
+        aliasProvider?.clear();
     };
 
     const refreshActiveEditorSymbols = async (): Promise<void> => {
@@ -73,13 +87,14 @@ export function registerSymbolViewsSyncDisposable(
         const targetUriStr = targetDoc.uri.toString();
 
         try {
-            const [symbols, imports, improvements] = await Promise.all([
+            const [symbols, imports, improvements, aliases] = await Promise.all([
                 commands.executeCommand<(DocumentSymbol | SymbolInformation)[] | undefined>(
                     'vscode.executeDocumentSymbolProvider',
                     targetDoc.uri
                 ),
                 client.getDocumentImports(targetUriStr),
-                client.getDocumentImprovements(targetUriStr)
+                client.getDocumentImprovements(targetUriStr),
+                aliasProvider ? client.getDocumentAliases(targetUriStr) : Promise.resolve(undefined)
             ]);
 
             if (
@@ -94,6 +109,7 @@ export function registerSymbolViewsSyncDisposable(
             terminalProvider.captureChildren(targetDoc, resolvedSymbols);
             importProvider.captureImports(targetDoc, imports);
             improvementProvider.captureImprovements(targetDoc, improvements);
+            aliasProvider?.captureAliases(targetDoc, aliases?.nodes ?? []);
         } catch (error) {
             extensionLogger.debug(
                 `Error refreshing document symbols, imports, and improvements for tree views: ${(error as Error).message}`
