@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.9.0 (2026-12-27)
+
+### Bug Fixes
+
+- **sentences**: guard postMessage against disposed webview and print E2E failures in coverage script
+- **webviews**: add drag-to-pan, cursor-anchored wheel zoom, and real Fit for SVG canvases
+
+### Code Refactoring
+
+- **quality**: tighten complexity, sync live breakpoints, fix alert banner, and expand test coverage
+
+### Features
+
+- merge Tree Aliases view, Python codegen, sentence generator, LALR debugger, and SVG pan/zoom
+- **debugger**: add inline LALR(1) step-by-step debugger and Test Explorer integration
+- **sentences**: add interactive Sample Sentence Generator webview
+- **codegen**: add typed Python stub generator and standalone LALR(1) exporter
+- **aliases**: bundle LS 0.9.0, expose RPC contracts, and add Tree Aliases & Nodes view
+
 ## v0.8.0 (2026-12-27)
 
 ### Bug Fixes
