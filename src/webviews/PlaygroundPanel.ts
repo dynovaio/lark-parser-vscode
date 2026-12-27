@@ -324,6 +324,10 @@ export class PlaygroundPanel implements vscode.Disposable {
             await this.panel.webview.postMessage({ type: 'result', ok: false, error: { message: 'Open a .lark grammar file to use the Live Playground.', expected: [], line: 0, character: 0, offset: 0, length: 0, context: '' } });
             return;
         }
+        const liveLinkedText = this.inputLink.readCurrentText();
+        if (liveLinkedText !== undefined) {
+            this.inputText = liveLinkedText;
+        }
         this.lastResponse = await this.client.getParsePreview(this.currentUri, { inputText: this.inputText, startRule: this.startRule, parser: this.parser, lexer: this.lexer, ambiguity: this.ambiguity, keepAllTokens: this.keepAllTokens, maybePlaceholders: this.maybePlaceholders });
         this.collapsedIds.clear();
         this.inputLink.updateDiagnostics(this.lastResponse?.ok ? null : this.lastResponse?.error);

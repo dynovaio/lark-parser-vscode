@@ -85,10 +85,10 @@ function setParserMode(mode: 'earley' | 'lalr'): void {
     lalrBtn.setAttribute('aria-checked', mode === 'lalr' ? 'true' : 'false');
 }
 
-function postParse(): void {
+function postParse(explicitInput?: string): void {
     vscode.postMessage({
         type: 'parse',
-        inputText: inputEl.value,
+        inputText: explicitInput !== undefined ? explicitInput : (isLinked ? undefined : inputEl.value),
         startRule: startSelect.value || undefined,
         parser: activeParser,
         lexer: lexerSelect.value,
@@ -104,7 +104,7 @@ function scheduleParse(): void {
     }
     const rawDelay = Number(inputEl.dataset.debounceMs ?? '150');
     const delay = Number.isFinite(rawDelay) && rawDelay >= 0 ? rawDelay : 150;
-    debounceHandle = window.setTimeout(postParse, delay);
+    debounceHandle = window.setTimeout(() => postParse(), delay);
 }
 
 function highlightInputOffsets(startOffset?: number, endOffset?: number): void {
@@ -294,9 +294,9 @@ unlinkBtn.addEventListener('click', () => vscode.postMessage({ type: 'unlinkInpu
 earleyBtn.addEventListener('click', () => { setParserMode('earley'); postParse(); });
 lalrBtn.addEventListener('click', () => { setParserMode('lalr'); postParse(); });
 for (const control of [startSelect, lexerSelect, ambiguitySelect, keepTokensChk, placeholdersChk]) {
-    control.addEventListener('change', postParse);
+    control.addEventListener('change', () => postParse());
 }
-document.getElementById('pg-run')?.addEventListener('click', postParse);
+document.getElementById('pg-run')?.addEventListener('click', () => postParse());
 
 const emitViewOptions = (): void => {
     vscode.postMessage({ type: 'setViewOptions', layoutMode: layoutSelect.value, orientation: orientSelect.value, showAllAmbigBranches: showAllAmbigChk.checked });
@@ -333,7 +333,7 @@ caseSelect.addEventListener('change', () => {
     ambiguitySelect.value = selected.ambiguity;
     keepTokensChk.checked = selected.keepAllTokens;
     placeholdersChk.checked = selected.maybePlaceholders;
-    postParse();
+    postParse(selected.input);
 });
 document.getElementById('pg-case-save')?.addEventListener('click', () => vscode.postMessage({ type: 'promptSaveCase', testCaseId: caseSelect.value || undefined }));
 deleteCaseBtn.addEventListener('click', () => {

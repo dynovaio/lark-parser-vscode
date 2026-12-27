@@ -36,6 +36,16 @@ export class PlaygroundInputLink implements vscode.Disposable {
         return this.linkedUri;
     }
 
+    public readCurrentText(): string | undefined {
+        if (!this.linkedUri) {
+            return undefined;
+        }
+        const doc = vscode.workspace.textDocuments.find(
+            (item) => item.uri.toString() === this.linkedUri?.toString()
+        );
+        return doc?.getText();
+    }
+
     public getState(): ILinkedInputState {
         if (!this.linkedUri) {
             return { linked: false };

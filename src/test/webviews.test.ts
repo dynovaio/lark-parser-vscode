@@ -186,6 +186,17 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         const linkedUri = pg.getLinkedInputUri?.();
         assert.ok(linkedUri, 'Expected a linked native input URI');
 
+        const linkedDoc = await vscode.workspace.openTextDocument(linkedUri);
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(linkedUri, new vscode.Range(0, 0, linkedDoc.lineCount, 0), '1 + 2');
+        await vscode.workspace.applyEdit(edit);
+        await pg.handleMessage?.({ type: 'parse', parser: 'lalr' });
+        assert.strictEqual(
+            linkedDoc.getText(),
+            '1 + 2',
+            'Switching parser options must not overwrite linked editor text'
+        );
+
         await pg.handleMessage?.({
             type: 'parse',
             inputText: '1 + *',
