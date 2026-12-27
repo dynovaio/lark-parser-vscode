@@ -269,20 +269,20 @@ function collectSvgParts(pos: IPositionedNode, horizontal: boolean, edges: strin
     }
 }
 
-function getParseTreeSvgStyles(): string {
+export function getParseTreeSvgStyles(): string {
     return [
         '.pt-edge { stroke: var(--vscode-editorLineNumber-foreground, #64748b); stroke-width: 1.4; }',
         '.pt-node { cursor: pointer; }',
         '.pt-node:focus-visible rect { stroke: var(--vscode-focusBorder, #2563eb); stroke-width: 2.4; }',
-        '.pt-rule { fill: var(--vscode-editorWidget-background, #f1f5f9); stroke: #2563eb; stroke-width: 1.4; }',
-        '.pt-alias { fill: rgba(79, 70, 229, 0.16); stroke: #4f46e5; stroke-width: 1.4; stroke-dasharray: 4 2; }',
-        '.pt-token { fill: rgba(22, 163, 74, 0.16); stroke: #16a34a; stroke-width: 1.4; }',
-        '.pt-ambig { fill: rgba(217, 119, 6, 0.18); stroke: #d97706; stroke-width: 2; }',
-        '.pt-none { fill: rgba(100, 116, 139, 0.16); stroke: #94a3b8; stroke-dasharray: 3 3; }',
-        '.pt-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11.5px; fill: var(--vscode-editor-foreground, #0f172a); }',
-        '.pt-ambig-badge { fill: #d97706; cursor: pointer; }',
-        '.pt-ambig-badge-text { font-family: system-ui, sans-serif; font-size: 9.5px; fill: #ffffff; font-weight: 600; }',
-        '.pt-collapsed-hint { font-family: system-ui, sans-serif; font-size: 10px; fill: var(--vscode-descriptionForeground, #64748b); }'
+        'rect.pt-rule { fill: var(--vscode-editorWidget-background, #f1f5f9); stroke: #2563eb; stroke-width: 1.4; }',
+        'rect.pt-alias { fill: rgba(79, 70, 229, 0.16); stroke: #4f46e5; stroke-width: 1.4; stroke-dasharray: 4 2; }',
+        'rect.pt-token { fill: rgba(22, 163, 74, 0.16); stroke: #16a34a; stroke-width: 1.4; }',
+        'rect.pt-ambig { fill: rgba(217, 119, 6, 0.18); stroke: #d97706; stroke-width: 2; }',
+        'rect.pt-none { fill: rgba(100, 116, 139, 0.16); stroke: #94a3b8; stroke-dasharray: 3 3; }',
+        '.pt-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11.5px; fill: var(--vscode-editor-foreground, #0f172a); stroke: none; }',
+        '.pt-ambig-badge { fill: #d97706; cursor: pointer; stroke: none; }',
+        '.pt-ambig-badge-text { font-family: system-ui, sans-serif; font-size: 9.5px; fill: #ffffff; font-weight: 600; stroke: none; }',
+        '.pt-collapsed-hint { font-family: system-ui, sans-serif; font-size: 10px; fill: var(--vscode-descriptionForeground, #64748b); stroke: none; }'
     ].join('\n');
 }
 

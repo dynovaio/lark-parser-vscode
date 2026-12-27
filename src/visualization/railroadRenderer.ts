@@ -444,24 +444,24 @@ export function layoutNode(node: RailroadNode, options: IRailroadRenderOptions =
 export function getRailroadSvgStyles(): string {
     return [
         `.rr-rail { stroke: ${RAIL_STROKE}; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }`,
-        `.rr-label { font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #0f172a)); }`,
-        `.rr-empty-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11px; fill: var(--vscode-descriptionForeground, #64748b); }`,
-        `.rr-literal { fill: var(--lark-rr-literal-bg, rgba(2, 132, 199, 0.16)); stroke: var(--lark-rr-literal-border, #0284c7); stroke-width: 1.4; }`,
-        `.rr-regex { fill: var(--lark-rr-regex-bg, rgba(217, 119, 6, 0.18)); stroke: var(--lark-rr-regex-border, #d97706); stroke-width: 1.4; }`,
-        `.rr-char-range { fill: var(--lark-rr-range-bg, rgba(124, 58, 237, 0.16)); stroke: var(--lark-rr-range-border, #7c3aed); stroke-width: 1.4; }`,
-        `.rr-terminal { fill: var(--lark-rr-term-bg, rgba(22, 163, 74, 0.16)); stroke: var(--lark-rr-term-border, #16a34a); stroke-width: 1.4; cursor: pointer; }`,
-        `.rr-stdlib { stroke-dasharray: 4 2; }`,
-        `.rr-nonterminal { fill: var(--lark-rr-rule-bg, var(--vscode-editorWidget-background, #f1f5f9)); stroke: var(--lark-rr-rule-border, var(--vscode-focusBorder, #2563eb)); stroke-width: 1.5; cursor: pointer; }`,
+        `.rr-label { font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #0f172a)); stroke: none; }`,
+        `.rr-empty-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11px; fill: var(--vscode-descriptionForeground, #64748b); stroke: none; }`,
+        `rect.rr-literal { fill: var(--lark-rr-literal-bg, rgba(2, 132, 199, 0.16)); stroke: var(--lark-rr-literal-border, #0284c7); stroke-width: 1.4; }`,
+        `rect.rr-regex { fill: var(--lark-rr-regex-bg, rgba(217, 119, 6, 0.18)); stroke: var(--lark-rr-regex-border, #d97706); stroke-width: 1.4; }`,
+        `rect.rr-char-range { fill: var(--lark-rr-range-bg, rgba(124, 58, 237, 0.16)); stroke: var(--lark-rr-range-border, #7c3aed); stroke-width: 1.4; }`,
+        `rect.rr-terminal { fill: var(--lark-rr-term-bg, rgba(22, 163, 74, 0.16)); stroke: var(--lark-rr-term-border, #16a34a); stroke-width: 1.4; cursor: pointer; }`,
+        `rect.rr-stdlib { stroke-dasharray: 4 2; }`,
+        `rect.rr-nonterminal { fill: var(--lark-rr-rule-bg, var(--vscode-editorWidget-background, #f1f5f9)); stroke: var(--lark-rr-rule-border, var(--vscode-focusBorder, #2563eb)); stroke-width: 1.5; cursor: pointer; }`,
         `.rr-nonterminal:focus-visible { outline: 2px solid var(--vscode-focusBorder, #2563eb); outline-offset: 2px; }`,
         `.rr-nonterminal:hover rect { stroke-width: 2.3; }`,
-        `.rr-template-compact { fill: var(--lark-rr-tpl-bg, rgba(162, 28, 175, 0.16)); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.4; stroke-dasharray: 3 2; cursor: pointer; }`,
+        `rect.rr-template-compact { fill: var(--lark-rr-tpl-bg, rgba(162, 28, 175, 0.16)); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.4; stroke-dasharray: 3 2; cursor: pointer; }`,
         `.rr-template-frame { fill: rgba(162, 28, 175, 0.08); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.2; stroke-dasharray: 5 3; }`,
         `.rr-repeat-frame { fill: rgba(100, 116, 139, 0.08); stroke: ${RAIL_STROKE}; stroke-width: 1.2; stroke-dasharray: 4 3; }`,
-        `.rr-badge-text { font-family: var(--vscode-font-family, system-ui, sans-serif); font-size: 10.5px; fill: var(--vscode-descriptionForeground, #475569); }`,
+        `.rr-badge-text { font-family: var(--vscode-font-family, system-ui, sans-serif); font-size: 10.5px; fill: var(--vscode-descriptionForeground, #475569); stroke: none; }`,
         `.rr-alias { fill: var(--lark-rr-alias-bg, rgba(100, 116, 139, 0.16)); stroke: ${RAIL_STROKE}; stroke-width: 1.1; }`,
-        `.rr-alias-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #0f172a)); }`,
-        `.rr-start-dot, .rr-end-dot { fill: ${RAIL_STROKE}; }`,
-        `.rr-header { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 13px; font-weight: 600; fill: var(--vscode-editor-foreground, #0f172a); }`
+        `.rr-alias-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #0f172a)); stroke: none; }`,
+        `.rr-start-dot, .rr-end-dot { fill: ${RAIL_STROKE}; stroke: none; }`,
+        `.rr-header { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 13px; font-weight: 600; fill: var(--vscode-editor-foreground, #0f172a); stroke: none; }`
     ].join('\n');
 }
 

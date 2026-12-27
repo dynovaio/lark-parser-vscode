@@ -288,12 +288,12 @@ function renderEdgeSvg(src: IPlacedNode, tgt: IPlacedNode, edge: IGraphEdge): st
     return `${svgEl('path', { d, fill: 'none', class: cls, 'marker-end': 'url(#gr-arrow)' })}${lbl}`;
 }
 
-function getGraphStyles(): string {
+export function getGraphSvgStyles(): string {
     return [
         '.gr-edge { stroke: var(--vscode-editorLineNumber-foreground, #64748b); stroke-width: 1.4; opacity: 0.85; }',
         '.gr-shift { stroke: #0284c7; }',
         '.gr-goto { stroke: #7c3aed; }',
-        '.gr-edge-label { font-family: ui-monospace, monospace; font-size: 10px; fill: var(--vscode-descriptionForeground, #334155); }',
+        '.gr-edge-label { font-family: ui-monospace, monospace; font-size: 10px; fill: var(--vscode-descriptionForeground, #334155); stroke: none; }',
         '.gr-node { cursor: grab; }',
         '.gr-node rect { fill: var(--vscode-editorWidget-background, #f8fafc); stroke: #2563eb; stroke-width: 1.5; }',
         '.gr-node.gr-terminal rect { stroke: #16a34a; }',
@@ -393,7 +393,7 @@ export function renderGraphSvg(
             role: 'img',
             'aria-label': options.title ?? 'Lark grammar graph'
         },
-        `<style>${getGraphStyles()}</style>${defs}${edgeSvgs}${nodeSvgs.join('')}`
+        `<style>${getGraphSvgStyles()}</style>${defs}${edgeSvgs}${nodeSvgs.join('')}`
     );
 }
 

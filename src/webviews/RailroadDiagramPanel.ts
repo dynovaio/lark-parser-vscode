@@ -1,6 +1,10 @@
 import * as vscode from 'vscode';
 import { LarkClient } from '../language-server';
-import { exportRailroadStandaloneHtml, renderRailroadSvg } from '../visualization/railroadRenderer';
+import {
+    exportRailroadStandaloneHtml,
+    getRailroadSvgStyles,
+    renderRailroadSvg
+} from '../visualization/railroadRenderer';
 import type { ILarkRailroadDiagram } from '../visualization/types';
 import {
     createWebviewPanel,
@@ -29,6 +33,7 @@ interface IRailroadWebviewMessage {
 
 function buildRailroadStyles(customCss: string): string {
     return `${SHARED_WEBVIEW_CSS}
+${getRailroadSvgStyles()}
 .diagram-card { border: 1px solid var(--vscode-panel-border, #cbd5e1); border-radius: 6px; padding: 12px; margin-bottom: 12px; background: var(--vscode-editorWidget-background); overflow-x: auto; }
 .diagram-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .diagram-card-title { font-family: var(--vscode-editor-font-family, monospace); font-weight: 600; font-size: 13px; margin: 0; }

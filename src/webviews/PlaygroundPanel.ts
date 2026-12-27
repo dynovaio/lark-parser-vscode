@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import { LarkClient } from '../language-server';
-import { exportParseTreeDot, exportParseTreeJson, renderParseTreeSvg } from '../visualization/parseTreeRenderer';
+import {
+    exportParseTreeDot,
+    exportParseTreeJson,
+    getParseTreeSvgStyles,
+    renderParseTreeSvg
+} from '../visualization/parseTreeRenderer';
 import { deleteTestCase, loadTestCases, upsertTestCase } from '../visualization/testCaseStore';
 import type { ILarkParsePreviewResponse, ILarkSavedTestCase } from '../visualization/types';
 import {
@@ -35,6 +40,7 @@ interface IPlaygroundMessage {
 }
 
 const PLAYGROUND_STYLES = `${SHARED_WEBVIEW_CSS}
+${getParseTreeSvgStyles()}
 .pg-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .pg-input-pane { padding: 10px 12px; border-bottom: 1px solid var(--vscode-panel-border, #cbd5e1); background: var(--vscode-editorWidget-background); }
 .pg-input-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }

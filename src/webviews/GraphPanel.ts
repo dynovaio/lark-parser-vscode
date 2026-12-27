@@ -1,6 +1,12 @@
 import * as vscode from 'vscode';
 import { LarkClient } from '../language-server';
-import { exportGraphDot, fromDependencyGraph, fromLalrGraph, renderGraphSvg } from '../visualization/graphRenderer';
+import {
+    exportGraphDot,
+    fromDependencyGraph,
+    fromLalrGraph,
+    getGraphSvgStyles,
+    renderGraphSvg
+} from '../visualization/graphRenderer';
 import type { ILarkDependencyGraphResponse, ILarkLalrGraphResponse, INodePosition } from '../visualization/types';
 import {
     createWebviewPanel,
@@ -29,6 +35,7 @@ interface IGraphWebviewMessage {
 }
 
 const GRAPH_STYLES = `${SHARED_WEBVIEW_CSS}
+${getGraphSvgStyles()}
 .graph-layout { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .graph-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .graph-inspector { width: 290px; flex: 0 0 290px; border-left: 1px solid var(--vscode-panel-border, #cbd5e1); background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background)); overflow-y: auto; padding: 12px; }

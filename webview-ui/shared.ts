@@ -21,6 +21,11 @@ export function mountSvg(container: HTMLElement, svgMarkup: string): SVGSVGEleme
         return undefined;
     }
     const root = doc.documentElement as unknown as SVGSVGElement;
+    // Remove embedded <style> tags before mounting inside a CSP-restricted Webview;
+    // equivalent styles are provided in the panel's nonced stylesheet.
+    for (const styleEl of Array.from(root.querySelectorAll('style'))) {
+        styleEl.remove();
+    }
     container.replaceChildren(root);
     return root;
 }
