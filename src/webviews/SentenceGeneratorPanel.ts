@@ -102,6 +102,7 @@ export class SentenceGeneratorPanel {
     private startRule: string | undefined;
     private lastResponse: ILarkGenerateSentencesResponse | undefined;
     private announceToggle = false;
+    private disposed = false;
 
     private constructor(
         private readonly extensionUri: vscode.Uri,
@@ -167,10 +168,12 @@ export class SentenceGeneratorPanel {
     ): Promise<ILarkGenerateSentencesResponse | undefined> {
         const uri = this.currentUri ?? resolveActiveLarkDocument()?.uri;
         if (!uri) {
-            void this.panel.webview.postMessage({
-                type: 'error',
-                message: 'Open a .lark grammar file to generate sample sentences.'
-            });
+            if (!this.disposed) {
+                void this.panel.webview.postMessage({
+                    type: 'error',
+                    message: 'Open a .lark grammar file to generate sample sentences.'
+                });
+            }
             return undefined;
         }
 
@@ -182,6 +185,9 @@ export class SentenceGeneratorPanel {
         this.startRule = clamped.startRule;
 
         const res = await this.client.generateSentences(uri.toString(), clamped);
+        if (this.disposed) {
+            return res;
+        }
         if (!res) {
             void this.panel.webview.postMessage({
                 type: 'error',
@@ -197,6 +203,9 @@ export class SentenceGeneratorPanel {
     }
 
     private postNotice(text: string): void {
+        if (this.disposed) {
+            return;
+        }
         this.announceToggle = !this.announceToggle;
         const suffix = this.announceToggle ? '' : '\u00A0';
         void this.panel.webview.postMessage({ type: 'notice', message: `${text}${suffix}` });
@@ -316,6 +325,10 @@ export class SentenceGeneratorPanel {
     }
 
     public dispose(): void {
+        if (this.disposed) {
+            return;
+        }
+        this.disposed = true;
         if (SentenceGeneratorPanel.currentPanel === this) {
             SentenceGeneratorPanel.currentPanel = undefined;
         }
