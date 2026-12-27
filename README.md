@@ -32,7 +32,8 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
   - Case-insensitive strings (`"..."i`), regular expressions (`/.../[imslux]` with dedicated flag scopes), character ranges (`"a".."z"`), repetition bounds (`~ 1..3`), and backslash line continuations
 - **Multi-File Language Server Protocol (LSP) Intelligence**:
   - Cross-file `%import` resolution across standard Lark libraries (`common`, `unicode`, `python`, `lark`), relative modules (`.base`, `..shared`), and custom `lark.grammar.importPaths`
-  - Real-time syntax and semantic diagnostics, context-aware autocompletion, and rich Markdown hover previews
+  - Real-time syntax, semantic, and static linter diagnostics (with `// lark-lint: disable-next-line` inline suppression), context-aware autocompletion, and rich Markdown hover previews
+  - Quick Fixes and AST Refactorings (`Ctrl+.` / `Cmd+.`) including auto-imports, symbol stub generation, unused import/symbol cleanup, rule/terminal extraction, symbol inlining, and left-factoring
   - Cross-file Go to Definition (`F12`), Find References (`Shift+F12`), and safe Rename Symbol (`F2`) across the entire workspace import graph
   - Inline **CodeLens** reference counts (`N references` opening Peek References) and `%override` / `%extend` origin links
   - Theme-agnostic **LSP Semantic Highlighting** (distinguishing template parameters `{x}`, tree aliases `-> node_name`, stdlib imports, and `%declare` abstract symbols) and **AST Folding Ranges** (including `#region` / `#endregion`)
@@ -48,7 +49,7 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
 - **Visual Studio Code `1.93.0` or higher** (or any Open VSX compatible editor such as VSCodium, Cursor, or Windsurf)
 - **Python `3.11` or higher** available on your machine (via `lark.server.pythonPath`, the official VS Code Python extension, or system `PATH`)
 
-All required Python libraries (`lark-parser-language-server` `0.6.0` and `lark-parser-formatter` `0.3.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
+All required Python libraries (`lark-parser-language-server` `0.7.0` and `lark-parser-formatter` `0.4.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
 
 ## 📦 Installation
 
