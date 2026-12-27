@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { cloneEditWithConfirmation } from '../refactoring';
 
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -82,12 +83,24 @@ suite('Lark Extension E2E Test Suite', () => {
         await vscode.workspace
             .getConfiguration('lark')
             .update('codeLens.references.enabled', undefined, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('codeLens.improvements.enabled', undefined, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('analysis.parser', undefined, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('format.commentStyle', undefined, vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('format.alignColons', undefined, vscode.ConfigurationTarget.Global);
         if (tmpDir && fs.existsSync(tmpDir)) {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     });
 
-    test('activates extension and registers all v0.6.0 commands', async () => {
+    test('activates extension and registers all v0.7.0 commands', async () => {
         const ext = vscode.extensions.getExtension('dynova.vscode-lark-parser');
         assert.ok(ext?.isActive);
 
@@ -97,6 +110,13 @@ suite('Lark Extension E2E Test Suite', () => {
         assert.ok(registeredCommands.includes('lark-parser.revealRange'));
         assert.ok(registeredCommands.includes('lark-parser.showReferences'));
         assert.ok(registeredCommands.includes('lark-parser.openImportedGrammar'));
+        assert.ok(registeredCommands.includes('lark-parser.extractRule'));
+        assert.ok(registeredCommands.includes('lark-parser.extractTerminal'));
+        assert.ok(registeredCommands.includes('lark-parser.extractToFile'));
+        assert.ok(registeredCommands.includes('lark-parser.convertToTemplate'));
+        assert.ok(registeredCommands.includes('lark-parser.applyImprovement'));
+        assert.ok(registeredCommands.includes('lark-parser.dismissImprovement'));
+        assert.ok(registeredCommands.includes('lark-parser.resetDismissedImprovements'));
         assert.strictEqual(
             registeredCommands.includes('lark-parser.removeBundledEnvironment'),
             false
@@ -298,6 +318,127 @@ suite('Lark Extension E2E Test Suite', () => {
         assert.strictEqual(vscode.window.activeTextEditor?.selection.start.line, 1);
     });
 
+    test('supports Phase 2 LALR diagnostics, quick fixes, improvement CodeLens, and interactive refactorings', async () => {
+        const quickFixPath = path.join(tmpDir, 'phase2_quickfix.lark');
+        fs.writeFileSync(quickFixPath, 'start: NUMBER\n', 'utf8');
+
+        const phase2Path = path.join(tmpDir, 'phase2_e2e.lark');
+        const extractedPath = path.join(tmpDir, 'phase2_extracted.lark');
+        const source = [
+            '%import common.NUMBER',
+            'start: expr',
+            'expr: term "+" term | term "-" term',
+            'term: NUMBER',
+            ''
+        ].join('\n');
+        fs.writeFileSync(phase2Path, source, 'utf8');
+
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('analysis.parser', 'both', vscode.ConfigurationTarget.Global);
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('codeLens.improvements.enabled', true, vscode.ConfigurationTarget.Global);
+
+        // 1. Diagnostics + Quick Fix for undefined NUMBER
+        const qfDoc = await vscode.workspace.openTextDocument(quickFixPath);
+        await vscode.window.showTextDocument(qfDoc);
+
+        const diags = await pollUntil(
+            () => Promise.resolve(vscode.languages.getDiagnostics(qfDoc.uri)),
+            (res) => Array.isArray(res) && res.length > 0
+        );
+        assert.ok(Array.isArray(diags) && diags.length > 0);
+
+        const actions = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<vscode.CodeAction[]>(
+                    'vscode.executeCodeActionProvider',
+                    qfDoc.uri,
+                    new vscode.Range(new vscode.Position(0, 7), new vscode.Position(0, 13))
+                ),
+            (res) =>
+                Array.isArray(res) &&
+                res.some((a) => a.title.includes("Import 'NUMBER' from 'common'"))
+        );
+        assert.ok(
+            Array.isArray(actions) &&
+                actions.some((a) => a.title.includes("Import 'NUMBER' from 'common'"))
+        );
+
+        // 2. Improvement CodeLens (💡), dismiss/reset, and interactive refactorings on valid grammar
+        const doc = await vscode.workspace.openTextDocument(phase2Path);
+        const editor = await vscode.window.showTextDocument(doc);
+
+        const lenses = await pollUntil(
+            () =>
+                vscode.commands.executeCommand<vscode.CodeLens[]>(
+                    'vscode.executeCodeLensProvider',
+                    doc.uri
+                ),
+            (res) =>
+                Array.isArray(res) &&
+                res.some((l) => l.command?.command === 'lark-parser.applyImprovement')
+        );
+        const impLens = lenses?.find(
+            (l) => l.command?.command === 'lark-parser.applyImprovement'
+        );
+        assert.ok(impLens?.command?.arguments && impLens.command.arguments.length === 2);
+
+        // Dismiss and reset improvement programmatically
+        await vscode.commands.executeCommand(
+            'lark-parser.dismissImprovement',
+            impLens.command.arguments[0],
+            impLens.command.arguments[1]
+        );
+        await vscode.commands.executeCommand(
+            'lark-parser.resetDismissedImprovements',
+            doc.uri
+        );
+
+        // Programmatically extract selection to rule `bin_tail`
+        editor.selection = new vscode.Selection(
+            new vscode.Position(2, 11),
+            new vscode.Position(2, 19)
+        );
+        const extractOk = await vscode.commands.executeCommand<boolean>(
+            'lark-parser.extractRule',
+            { newName: 'bin_tail', replaceAll: false, preview: false }
+        );
+        assert.strictEqual(extractOk, true);
+        assert.ok(doc.getText().includes('bin_tail'));
+
+        // Programmatically extract `term` into a sibling grammar file with %import
+        const extractFileOk = await vscode.commands.executeCommand<boolean>(
+            'lark-parser.extractToFile',
+            { targetUri: extractedPath, symbolNames: ['term'], preview: false }
+        );
+        assert.strictEqual(extractFileOk, true);
+        assert.ok(doc.getText().includes('%import .phase2_extracted'));
+        await doc.save();
+
+        // Verify preview cloning preserves CreateFile alongside text replacements
+        const previewTarget = vscode.Uri.file(path.join(tmpDir, 'preview_new.lark'));
+        const sourceEdit = new vscode.WorkspaceEdit();
+        sourceEdit.replace(
+            previewTarget,
+            new vscode.Range(new vscode.Position(0, 0), new vscode.Position(0, 0)),
+            'new_rule: "x"\n'
+        );
+        const clonedPreview = cloneEditWithConfirmation(
+            sourceEdit,
+            'Extract rules to preview_new.lark',
+            previewTarget
+        );
+        assert.strictEqual(clonedPreview.entries().length, 1);
+        assert.strictEqual(clonedPreview.has(previewTarget), true);
+
+        // Restore analysis.parser default for subsequent tests
+        await vscode.workspace
+            .getConfiguration('lark')
+            .update('analysis.parser', undefined, vscode.ConfigurationTarget.Global);
+    });
+
     test('switches dynamically to fallback formatter 0.4.0 when language server is disabled', async () => {
         await vscode.workspace
             .getConfiguration('lark')
@@ -357,5 +498,41 @@ suite('Lark Extension E2E Test Suite', () => {
             { tabSize: 4, insertSpaces: true }
         );
         assert.ok(!invalidEdits || invalidEdits.length === 0);
+
+        // Verify lark.format.* fallback settings in a directory WITHOUT .lark-formatter.toml
+        const noTomlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-e2e-notoml-'));
+        try {
+            const noTomlPath = path.join(noTomlDir, 'fallback_settings.lark');
+            fs.writeFileSync(
+                noTomlPath,
+                '// Settings fallback\nlong_rule: "a"\nx: "b"\n',
+                'utf8'
+            );
+            await vscode.workspace
+                .getConfiguration('lark')
+                .update('format.commentStyle', '#', vscode.ConfigurationTarget.Global);
+            await vscode.workspace
+                .getConfiguration('lark')
+                .update('format.alignColons', 'none', vscode.ConfigurationTarget.Global);
+
+            const noTomlDoc = await vscode.workspace.openTextDocument(noTomlPath);
+            await vscode.window.showTextDocument(noTomlDoc);
+            const fbEdits = await pollUntil(
+                () =>
+                    vscode.commands.executeCommand<vscode.TextEdit[]>(
+                        'vscode.executeFormatDocumentProvider',
+                        noTomlDoc.uri,
+                        { tabSize: 4, insertSpaces: true }
+                    ),
+                (res) => Array.isArray(res) && res.length > 0,
+                10000
+            );
+            assert.ok(Array.isArray(fbEdits) && fbEdits.length > 0);
+            const fbText = applyTextEditsToString(noTomlDoc.getText(), fbEdits);
+            assert.ok(fbText.includes('# Settings fallback'));
+            assert.ok(fbText.includes('x: "b"'));
+        } finally {
+            fs.rmSync(noTomlDir, { recursive: true, force: true });
+        }
     });
 });

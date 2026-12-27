@@ -17,7 +17,7 @@
         "module": "lark-parser",
         "package": {
             "name": "lark-parser-language-server",
-            "version": "0.7.0"
+            "version": "0.8.0"
         },
         "formatterPackage": {
             "name": "lark-parser-formatter",
@@ -180,6 +180,181 @@
                     "default": true,
                     "scope": "window",
                     "description": "Show inline CodeLens reference counts and override/extend origin links above rules and terminals."
+                },
+                "lark.codeLens.improvements.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Show inline lightbulb CodeLens suggestions for grammar improvements above rules and literals."
+                },
+                "lark.analysis.parser": {
+                    "type": "string",
+                    "enum": [
+                        "earley",
+                        "lalr",
+                        "both"
+                    ],
+                    "enumDescriptions": [
+                        "Validate grammars with the general Earley parser (default).",
+                        "Validate grammars strictly with the LALR(1) parser and report shift/reduce or reduce/reduce conflicts.",
+                        "Run both Earley and LALR(1) validation to report general syntax errors and LALR(1) conflicts."
+                    ],
+                    "default": "earley",
+                    "scope": "resource",
+                    "description": "Parser engine used for grammar validation and conflict diagnostics."
+                },
+                "lark.analysis.startRules": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [
+                        "start"
+                    ],
+                    "scope": "resource",
+                    "description": "Entry-point rule names used for reachability linting and LALR(1) validation."
+                },
+                "lark.analysis.diagnosticsDebounce": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5000,
+                    "default": 100,
+                    "scope": "window",
+                    "description": "Debounce delay (in milliseconds) before Phase 1 fast diagnostics run after edits."
+                },
+                "lark.analysis.modelDebounce": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "default": 300,
+                    "scope": "window",
+                    "description": "Debounce delay (in milliseconds) before Phase 2 linting, improvements, and symbol-model updates run after edits."
+                },
+                "lark.format.alignColons": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "trailing",
+                        "hanging"
+                    ],
+                    "default": "trailing",
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): colon alignment style for rules and terminals."
+                },
+                "lark.format.groupedAlignments": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): align colons within contiguous groups instead of across the whole file."
+                },
+                "lark.format.alignLabels": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): vertically align rule alias labels (-> alias)."
+                },
+                "lark.format.alignFirstTokens": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): align the first token of each alternative branch."
+                },
+                "lark.format.alignPipesWithColon": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): align continuation pipe (|) characters directly under the rule colon."
+                },
+                "lark.format.columnLimit": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "default": 80,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): target maximum line width."
+                },
+                "lark.format.wrapLongLines": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): wrap lines exceeding columnLimit."
+                },
+                "lark.format.allowShortRulesOnASingleLine": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): keep short rules on a single line."
+                },
+                "lark.format.singleLineOverrulesHangingColon": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): allow short rules to stay on one line even when alignColons is set to hanging."
+                },
+                "lark.format.allowShortBlocksOnASingleLine": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): keep short grouped blocks on a single line."
+                },
+                "lark.format.minEmptyLines": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 1,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): minimum blank lines between top-level blocks."
+                },
+                "lark.format.maxEmptyLinesToKeep": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 1,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): maximum consecutive blank lines preserved."
+                },
+                "lark.format.commentStyle": {
+                    "type": "string",
+                    "enum": [
+                        "//",
+                        "#"
+                    ],
+                    "default": "//",
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): preferred comment prefix."
+                },
+                "lark.format.liftInlineComments": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): lift inline comments onto their own lines where appropriate."
+                },
+                "lark.format.alignTrailingComments": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): vertically align trailing comments."
+                },
+                "lark.format.reflowComments": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): reflow long comment blocks to columnLimit."
+                },
+                "lark.format.groupImports": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): group and sort %import directives."
+                },
+                "lark.format.collapseImports": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): collapse multiple %import directives from the same module."
+                },
+                "lark.format.groupIgnores": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Fallback formatter setting (used only when no .lark-formatter.toml or [tool.lark.format] in pyproject.toml is found): group %ignore directives together."
                 }
             }
         },
@@ -193,8 +368,87 @@
                 "command": "lark-parser.restart",
                 "title": "Restart Language Server",
                 "category": "Lark"
+            },
+            {
+                "command": "lark-parser.extractRule",
+                "title": "Extract Selection to Rule...",
+                "category": "Lark"
+            },
+            {
+                "command": "lark-parser.extractTerminal",
+                "title": "Extract Selection to Terminal...",
+                "category": "Lark"
+            },
+            {
+                "command": "lark-parser.extractToFile",
+                "title": "Extract Rules to Imported Grammar File...",
+                "category": "Lark"
+            },
+            {
+                "command": "lark-parser.convertToTemplate",
+                "title": "Convert Rule to Parameterized Template...",
+                "category": "Lark"
+            },
+            {
+                "command": "lark-parser.resetDismissedImprovements",
+                "title": "Reset Dismissed Improvements",
+                "category": "Lark",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "lark-parser.applyImprovement",
+                "title": "Apply Improvement",
+                "icon": "$(wand)"
+            },
+            {
+                "command": "lark-parser.dismissImprovement",
+                "title": "Dismiss Improvement",
+                "icon": "$(close)"
             }
         ],
+        "menus": {
+            "commandPalette": [
+                {
+                    "command": "lark-parser.applyImprovement",
+                    "when": "false"
+                },
+                {
+                    "command": "lark-parser.dismissImprovement",
+                    "when": "false"
+                }
+            ],
+            "view/title": [
+                {
+                    "command": "lark-parser.resetDismissedImprovements",
+                    "when": "view == lark.improvements",
+                    "group": "navigation"
+                }
+            ],
+            "view/item/context": [
+                {
+                    "command": "lark-parser.applyImprovement",
+                    "when": "view == lark.improvements && viewItem == larkImprovementItem",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "lark-parser.dismissImprovement",
+                    "when": "view == lark.improvements && viewItem == larkImprovementItem",
+                    "group": "inline@2"
+                }
+            ],
+            "editor/context": [
+                {
+                    "command": "lark-parser.extractRule",
+                    "when": "editorLangId == lark && editorHasSelection",
+                    "group": "1_modification"
+                },
+                {
+                    "command": "lark-parser.extractTerminal",
+                    "when": "editorLangId == lark && editorHasSelection",
+                    "group": "1_modification"
+                }
+            ]
+        },
         "viewsContainers": {
             "activitybar": [
                 {
@@ -220,6 +474,11 @@
                     "id": "lark.imports",
                     "name": "Imports",
                     "icon": "package"
+                },
+                {
+                    "id": "lark.improvements",
+                    "name": "Improvements",
+                    "icon": "lightbulb"
                 }
             ]
         }

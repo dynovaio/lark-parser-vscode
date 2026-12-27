@@ -142,6 +142,12 @@ export class LarkFallbackFormattingProvider
         if (sourcePath) {
             args.push('--source-path', sourcePath);
         }
+        const fallbackFormatSettings = vscode.workspace
+            .getConfiguration('lark', document.uri)
+            .get<Record<string, unknown>>('format', {});
+        if (fallbackFormatSettings && Object.keys(fallbackFormatSettings).length > 0) {
+            args.push('--fallback-config-json', JSON.stringify(fallbackFormatSettings));
+        }
         args.push('--tab-size', String(Math.max(1, options.tabSize || 4)));
         args.push(options.insertSpaces ? '--insert-spaces' : '--no-insert-spaces');
         args.push(
