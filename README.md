@@ -38,7 +38,11 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
   - Inline **CodeLens** reference counts (`N references` opening Peek References), `%override` / `%extend` origin links, and lightbulb `💡` improvement suggestions (`lark.codeLens.improvements.enabled`)
   - Theme-agnostic **LSP Semantic Highlighting** (distinguishing template parameters `{x}`, tree aliases `-> node_name`, stdlib imports, and `%declare` abstract symbols) and **AST Folding Ranges** (including `#region` / `#endregion`)
 - **Dedicated Activity Bar Views**:
-  - **Rules**, **Terminals**, hierarchical **Imports**, and **Improvements** tree views in the Lark sidebar for instant overview, one-click navigation across local and imported grammars, and inline apply/dismiss actions for grammar improvements (with persistent dismissal state and reset)
+  - **Rules**, **Terminals**, hierarchical **Imports**, **Tree Aliases & Nodes** (emitted `-> alias`, `rule`, and `?rule` runtime nodes with arity hints and producer branch navigation), and **Improvements** tree views in the Lark sidebar
+- **Code Generation, Sample Sentences & Interactive LALR(1) Debugger**:
+  - **Typed Python Stubs & Standalone LALR(1) Export**: Generate `Transformer`, `@v_args(inline=True)`, or `ast_utils.Ast` + `Visitor` skeletons directly into Python editors, and export standalone Python parsers or pure-JSON `lark-lalr-v1` tables (with optional `lark.codegen.standaloneOnSave`)
+  - **Sample Sentence Generator**: Reproducible seeded sentence generation with one-click actions to open in **Live Playground**, save to the native **Testing** explorer, copy as **`@pytest.mark.parametrize`**, or export JSON
+  - **Inline LALR(1) Debugger (`lark-debug`)**: Zero-dependency step-by-step parser debugging with `.lark` breakpoints, `F5` launch without `launch.json`, `F10` (Token Shift), `F11` (Micro Shift/Reduce), `Shift+F11` (Rule Reduce), LR(1) state/value stack inspection, and one-click debugging from **Testing** explorer cases
 - **Interactive Visualizations & Live Playground**:
   - **Railroad (Syntax) Diagrams**: Single-rule (cursor-tracking with Pin/Unpin) and full-grammar diagrams with template expansion, inline nonterminal expansion, custom CSS (`lark.railroad.customCss`), and **SVG** / standalone **HTML** export
   - **Dependency & LALR(1) State Graphs**: Interactive layered DAGs with recursive cycle (SCC) and unreachable-symbol detection, LALR(1) automaton states and conflict inspection, persistent dragged node layouts, and **SVG** / **Graphviz DOT** export
@@ -53,7 +57,7 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
 - **Visual Studio Code `1.93.0` or higher** (or any Open VSX compatible editor such as VSCodium, Cursor, or Windsurf)
 - **Python `3.11` or higher** available on your machine (via `lark.server.pythonPath`, the official VS Code Python extension, or system `PATH`)
 
-All required Python libraries (`lark-parser-language-server` `0.8.0` and `lark-parser-formatter` `0.4.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
+All required Python libraries (`lark-parser-language-server` `0.9.0` and `lark-parser-formatter` `0.4.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
 
 ## 📦 Installation
 

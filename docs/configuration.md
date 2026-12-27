@@ -15,8 +15,8 @@ Configure these options in your User, Remote, or Workspace `settings.json`:
 | `lark.grammar.importPaths` | `string[]` | `[]` | `resource` | Additional search directories for resolving non-relative `%import` grammar modules (resolved relative to the workspace root or as absolute paths). |
 | `lark.analysis.parser` | `"earley" \| "lalr" \| "both"` | `"earley"` | `resource` | Parser engine used for grammar validation and conflict diagnostics (`"earley"`, strict `"lalr"`, or dual `"both"`). |
 | `lark.analysis.startRules` | `string[]` | `["start"]` | `resource` | Entry-point rule names used for reachability linting and LALR(1) validation. |
-| `lark.analysis.diagnosticsDebounce` | `integer` | `100` | `window` | Debounce delay (ms) before Phase 1 fast diagnostics run after edits. |
-| `lark.analysis.modelDebounce` | `integer` | `300` | `window` | Debounce delay (ms) before Phase 2 linting, improvements, and symbol-model updates run after edits. |
+| `lark.analysis.diagnosticsDebounce` | `integer` | `100` | `window` | Debounce delay (ms) before fast syntax and semantic diagnostics run after edits. |
+| `lark.analysis.modelDebounce` | `integer` | `300` | `window` | Debounce delay (ms) before full grammar linting, improvements, and symbol-model updates run after edits. |
 | `lark.codeLens.references.enabled` | `boolean` | `true` | `window` | Show inline CodeLens reference counts (`N references`) and `%override` / `%extend` origin links above rules and terminals. |
 | `lark.codeLens.improvements.enabled` | `boolean` | `true` | `window` | Show inline lightbulb `💡` CodeLens suggestions for grammar improvements above rules and literals. |
 | `lark.codeLens.playground.enabled` | `boolean` | `true` | `window` | Show inline `▶ Test Rule` CodeLens actions above rules to launch the Live Playground. |
@@ -25,6 +25,9 @@ Configure these options in your User, Remote, or Workspace `settings.json`:
 | `lark.railroad.customCss` | `string` | `""` | `resource` | Optional workspace-relative path to a custom CSS stylesheet applied to Railroad Diagrams and standalone HTML exports. |
 | `lark.playground.debounce` | `integer` | `150` | `window` | Debounce delay (ms) before re-parsing test input in the Lark Live Playground. |
 | `lark.graphs.maxLalrStates` | `integer` | `250` | `window` | Maximum number of LALR(1) automaton states rendered at once in the LALR State Graph view. |
+| `lark.codegen.standaloneOnSave` | `boolean` | `false` | `resource` | Automatically regenerate a standalone LALR(1) parser artifact whenever a `.lark` grammar file is saved. |
+| `lark.codegen.standaloneFormat` | `"python" \| "python-compressed" \| "json"` | `"python"` | `resource` | Artifact format generated when `lark.codegen.standaloneOnSave` is enabled. |
+| `lark.codegen.standaloneOutputPath` | `string` | `""` | `resource` | Workspace-relative file or directory path for automatic standalone parser generation on save. Leave empty to write beside the saved grammar. |
 | `lark.format.*` | *various* | *see below* | `resource` | Optional fallback formatter settings used **only** when neither `.lark-formatter.toml` nor `[tool.lark.format]` in `pyproject.toml` is found in the file's directory hierarchy. |
 
 - Changing any `lark.server.*` setting—or switching the active interpreter in the official Python extension (`ms-python.python`)—automatically reloads the server without restarting VS Code.
@@ -42,7 +45,7 @@ flowchart TD
     Step3 -- "Yes & >= 3.11" --> Found
     Step3 -- "None >= 3.11" --> Err["Log error in Lark Output Channel"]
 
-    Found --> PkgCheck{"Are lark-parser-language-server >= 0.8.0\nand lark-parser-formatter >= 0.4.0\ninstalled in that environment?"}
+    Found --> PkgCheck{"Are lark-parser-language-server >= 0.9.0\nand lark-parser-formatter >= 0.4.0\ninstalled in that environment?"}
     PkgCheck -- "Yes" --> UseEnv["Run packages from User Python Environment"]
     PkgCheck -- "No" --> UseBundled["Run pre-bundled wheels from bundled/libs\n(Offline, zero pip install)"]
 ```
@@ -52,7 +55,7 @@ flowchart TD
    - **VS Code Python Extension (`ms-python.python`)**: Queries the active workspace interpreter (activating the Python extension on demand if installed).
    - **System `PATH`**: Probes `python3` and `python`.
 2. **Library resolution**:
-   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.8.0`) and `lark-parser-formatter` (`>= 0.4.0`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
+   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.9.0`) and `lark-parser-formatter` (`>= 0.4.0`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
    - Otherwise, the extension transparently executes the pure-Python wheels pre-bundled inside `bundled/libs`—requiring zero network access and zero `pip` installation.
 
 ## Formatter Configuration (`.lark-formatter.toml`, `pyproject.toml` & `lark.format.*` Fallback)
