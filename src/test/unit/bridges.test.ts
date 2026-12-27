@@ -37,6 +37,77 @@ function runFormatterBridge(source: string, extraArgs: string[] = []): IBridgeOu
     return JSON.parse(stdout) as IBridgeOutput;
 }
 
+function createJsonRpcSession(child: ReturnType<typeof spawn>) {
+    const messages: Record<string, unknown>[] = [];
+    const waiters: Array<(msg: Record<string, unknown>) => boolean> = [];
+    let buffer = Buffer.alloc(0);
+
+    const pushMessage = (msg: Record<string, unknown>): void => {
+        messages.push(msg);
+        for (let i = waiters.length - 1; i >= 0; i--) {
+            if (waiters[i](msg)) {
+                waiters.splice(i, 1);
+            }
+        }
+    };
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+        buffer = Buffer.concat([buffer, chunk]);
+        while (true) {
+            const headerEnd = buffer.indexOf('\r\n\r\n');
+            if (headerEnd === -1) {
+                break;
+            }
+            const headerStr = buffer.subarray(0, headerEnd).toString('ascii');
+            const match = headerStr.match(/Content-Length:\s*(\d+)/i);
+            if (!match) {
+                break;
+            }
+            const contentLength = parseInt(match[1], 10);
+            const bodyStart = headerEnd + 4;
+            if (buffer.length < bodyStart + contentLength) {
+                break;
+            }
+            const bodyStr = buffer.subarray(bodyStart, bodyStart + contentLength).toString('utf8');
+            buffer = buffer.subarray(bodyStart + contentLength);
+            pushMessage(JSON.parse(bodyStr) as Record<string, unknown>);
+        }
+    });
+
+    const sendRpc = (payload: Record<string, unknown>): void => {
+        const body = Buffer.from(JSON.stringify(payload), 'utf8');
+        const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii');
+        child.stdin?.write(Buffer.concat([header, body]));
+    };
+
+    const waitForMessage = (
+        predicate: (msg: Record<string, unknown>) => boolean,
+        timeoutMs: number = 10000
+    ): Promise<Record<string, unknown>> => {
+        const existing = messages.find(predicate);
+        if (existing) {
+            return Promise.resolve(existing);
+        }
+
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                reject(new Error('Timed out waiting for LSP JSON-RPC message'));
+            }, timeoutMs);
+
+            waiters.push((msg) => {
+                if (predicate(msg)) {
+                    clearTimeout(timer);
+                    resolve(msg);
+                    return true;
+                }
+                return false;
+            });
+        });
+    };
+
+    return { sendRpc, waitForMessage };
+}
+
 describe('Bundled Python Bridges and Static Assets', () => {
     it('reports expected bundled versions for language server (0.6.0) and formatter (0.3.0)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
@@ -149,74 +220,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
             stdio: ['pipe', 'pipe', 'pipe']
         });
 
-        const messages: Record<string, unknown>[] = [];
-        const waiters: Array<(msg: Record<string, unknown>) => boolean> = [];
-        let buffer = Buffer.alloc(0);
-
-        const pushMessage = (msg: Record<string, unknown>): void => {
-            messages.push(msg);
-            for (let i = waiters.length - 1; i >= 0; i--) {
-                if (waiters[i](msg)) {
-                    waiters.splice(i, 1);
-                }
-            }
-        };
-
-        child.stdout.on('data', (chunk: Buffer) => {
-            buffer = Buffer.concat([buffer, chunk]);
-            while (true) {
-                const headerEnd = buffer.indexOf('\r\n\r\n');
-                if (headerEnd === -1) {
-                    break;
-                }
-                const headerStr = buffer.subarray(0, headerEnd).toString('ascii');
-                const match = headerStr.match(/Content-Length:\s*(\d+)/i);
-                if (!match) {
-                    break;
-                }
-                const contentLength = parseInt(match[1], 10);
-                const bodyStart = headerEnd + 4;
-                if (buffer.length < bodyStart + contentLength) {
-                    break;
-                }
-                const bodyStr = buffer
-                    .subarray(bodyStart, bodyStart + contentLength)
-                    .toString('utf8');
-                buffer = buffer.subarray(bodyStart + contentLength);
-                pushMessage(JSON.parse(bodyStr) as Record<string, unknown>);
-            }
-        });
-
-        const sendRpc = (payload: Record<string, unknown>): void => {
-            const body = Buffer.from(JSON.stringify(payload), 'utf8');
-            const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii');
-            child.stdin.write(Buffer.concat([header, body]));
-        };
-
-        const waitForMessage = (
-            predicate: (msg: Record<string, unknown>) => boolean,
-            timeoutMs: number = 10000
-        ): Promise<Record<string, unknown>> => {
-            const existing = messages.find(predicate);
-            if (existing) {
-                return Promise.resolve(existing);
-            }
-
-            return new Promise((resolve, reject) => {
-                const timer = setTimeout(() => {
-                    reject(new Error('Timed out waiting for LSP JSON-RPC message'));
-                }, timeoutMs);
-
-                waiters.push((msg) => {
-                    if (predicate(msg)) {
-                        clearTimeout(timer);
-                        resolve(msg);
-                        return true;
-                    }
-                    return false;
-                });
-            });
-        };
+        const { sendRpc, waitForMessage } = createJsonRpcSession(child);
 
         try {
             sendRpc({

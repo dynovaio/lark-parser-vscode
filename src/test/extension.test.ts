@@ -224,6 +224,13 @@ suite('Lark Extension E2E Test Suite', () => {
         );
         assert.ok(editedFiles.has('base.lark'));
         assert.ok(editedFiles.has('main.lark'));
+    });
+
+    test('provides CodeLens, AST/region folding, semantic tokens, formatting, and openImportedGrammar', async () => {
+        const basePath = path.join(tmpDir, 'base.lark');
+        const mainPath = path.join(tmpDir, 'main.lark');
+        const doc = await vscode.workspace.openTextDocument(mainPath);
+        await vscode.window.showTextDocument(doc);
 
         // CodeLens provider & serialized showReferences command
         const lenses = await pollUntil(
