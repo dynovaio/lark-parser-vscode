@@ -298,7 +298,7 @@ suite('Lark Extension E2E Test Suite', () => {
         assert.strictEqual(vscode.window.activeTextEditor?.selection.start.line, 1);
     });
 
-    test('switches dynamically to fallback formatter 0.3.0 when language server is disabled', async () => {
+    test('switches dynamically to fallback formatter 0.4.0 when language server is disabled', async () => {
         await vscode.workspace
             .getConfiguration('lark')
             .update('server.enabled', false, vscode.ConfigurationTarget.Global);
