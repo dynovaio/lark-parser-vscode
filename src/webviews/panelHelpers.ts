@@ -1,0 +1,239 @@
+import * as vscode from 'vscode';
+import { extensionLogger } from '../logger';
+import {
+    buildWebviewCsp,
+    buildWebviewDocument,
+    createNonce,
+    isAllowedLarkUri
+} from './webviewSecurity';
+
+export function createWebviewPanel(
+    extensionUri: vscode.Uri,
+    viewType: string,
+    title: string,
+    scriptFile: string,
+    styles: string,
+    body: string
+): vscode.WebviewPanel {
+    const panel = vscode.window.createWebviewPanel(viewType, title, vscode.ViewColumn.Beside, {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [
+            vscode.Uri.joinPath(extensionUri, 'dist', 'webviews'),
+            vscode.Uri.joinPath(extensionUri, 'images')
+        ]
+    });
+
+    const nonce = createNonce();
+    const scriptUri = panel.webview.asWebviewUri(
+        vscode.Uri.joinPath(extensionUri, 'dist', 'webviews', scriptFile)
+    );
+    const csp = buildWebviewCsp(panel.webview, nonce);
+    panel.webview.html = buildWebviewDocument({
+        title,
+        csp,
+        nonce,
+        scriptUri: scriptUri.toString(),
+        styles,
+        body
+    });
+    return panel;
+}
+
+export async function saveExportedContent(
+    defaultFileName: string,
+    filters: Record<string, string[]>,
+    content: string
+): Promise<boolean> {
+    const activeUri = vscode.window.activeTextEditor?.document.uri;
+    const baseDir =
+        activeUri && activeUri.scheme === 'file'
+            ? vscode.Uri.joinPath(activeUri, '..', defaultFileName)
+            : vscode.Uri.file(defaultFileName);
+    const targetUri = await vscode.window.showSaveDialog({
+        defaultUri: baseDir,
+        filters
+    });
+    if (!targetUri) {
+        return false;
+    }
+    await vscode.workspace.fs.writeFile(targetUri, Buffer.from(content, 'utf8'));
+    void vscode.window.showInformationMessage(`Exported to ${targetUri.fsPath}`);
+    return true;
+}
+
+export async function navigateToLarkLocation(
+    rawUri: unknown,
+    line: unknown,
+    character: unknown,
+    preserveFocus = false
+): Promise<void> {
+    if (!isAllowedLarkUri(rawUri)) {
+        return;
+    }
+    const safeLine = typeof line === 'number' && Number.isFinite(line) && line >= 0 ? Math.floor(line) : 0;
+    const safeChar =
+        typeof character === 'number' && Number.isFinite(character) && character >= 0
+            ? Math.floor(character)
+            : 0;
+    try {
+        const uri = vscode.Uri.parse(rawUri);
+        const doc = await vscode.workspace.openTextDocument(uri);
+        const editor = await vscode.window.showTextDocument(doc, {
+            viewColumn: vscode.ViewColumn.One,
+            preserveFocus
+        });
+        const pos = new vscode.Position(safeLine, safeChar);
+        editor.selection = new vscode.Selection(pos, pos);
+        editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    } catch (error) {
+        extensionLogger.debug(`Failed to navigate to ${rawUri}: ${(error as Error).message}`);
+    }
+}
+
+export function resolveActiveLarkDocument(explicitUri?: string | vscode.Uri): vscode.TextDocument | undefined {
+    if (explicitUri) {
+        const target = typeof explicitUri === 'string' ? explicitUri : explicitUri.toString();
+        const openDoc = vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === target);
+        if (openDoc) {
+            return openDoc;
+        }
+    }
+    const active = vscode.window.activeTextEditor?.document;
+    if (active && active.languageId === 'lark') {
+        return active;
+    }
+    return vscode.workspace.textDocuments.find((doc) => doc.languageId === 'lark');
+}
+
+export function getWorkspaceRootForUri(uri: vscode.Uri | undefined): string | undefined {
+    if (!uri) {
+        return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    }
+    return (
+        vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath ??
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+    );
+}
+
+export function detectSymbolAtCursor(editor: vscode.TextEditor | undefined): string | undefined {
+    if (!editor || editor.document.languageId !== 'lark') {
+        return undefined;
+    }
+    const range = editor.document.getWordRangeAtPosition(
+        editor.selection.active,
+        /[!?_]?[A-Za-z_][A-Za-z0-9_]*/
+    );
+    if (!range) {
+        return undefined;
+    }
+    const raw = editor.document.getText(range).replace(/^[!?]/, '');
+    return raw || undefined;
+}
+
+export const SHARED_WEBVIEW_CSS = `
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+    font-size: var(--vscode-font-size, 13px);
+    color: var(--vscode-foreground);
+    background: var(--vscode-editor-background);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--vscode-panel-border, #cbd5e1);
+    background: var(--vscode-editorWidget-background);
+}
+button, select, input[type="text"], input[type="search"], textarea {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--vscode-input-foreground, var(--vscode-foreground));
+    background: var(--vscode-input-background, var(--vscode-editor-background));
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #94a3b8));
+    border-radius: 4px;
+    padding: 3px 8px;
+}
+button {
+    cursor: pointer;
+    color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+    background: var(--vscode-button-secondaryBackground, var(--vscode-editorWidget-background));
+}
+button.primary {
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+    border-color: var(--vscode-button-background);
+}
+button:hover { opacity: 0.92; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder, #2563eb);
+    outline-offset: 1px;
+}
+.toggle-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+.spacer { flex: 1 1 auto; }
+.status-text { font-size: 11px; color: var(--vscode-descriptionForeground); }
+.tablist {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid var(--vscode-panel-border, #cbd5e1);
+    padding: 0 12px;
+    background: var(--vscode-editorWidget-background);
+}
+.tab-btn {
+    position: relative;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 7px 12px;
+    color: var(--vscode-descriptionForeground);
+    font-weight: 500;
+}
+.tab-btn[aria-selected="true"] {
+    color: var(--vscode-foreground);
+}
+.tab-btn[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    border-block-end: 2px solid var(--vscode-focusBorder, #2563eb);
+}
+.canvas-stage {
+    position: relative;
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: 12px;
+    background: var(--vscode-editor-background);
+}
+.canvas-stage svg {
+    display: block;
+    transform-origin: top left;
+}
+.empty-state {
+    color: var(--vscode-descriptionForeground);
+    padding: 24px;
+    text-align: center;
+}
+.alert-banner {
+    padding: 8px 12px;
+    border-left: 3px solid var(--vscode-inputValidation-errorBorder, #dc2626);
+    background: var(--vscode-inputValidation-errorBackground, rgba(220, 38, 38, 0.1));
+    color: var(--vscode-foreground);
+    font-size: 12px;
+}
+.warn-banner {
+    padding: 6px 12px;
+    border-left: 3px solid var(--vscode-inputValidation-warningBorder, #d97706);
+    background: var(--vscode-inputValidation-warningBackground, rgba(217, 119, 6, 0.12));
+    font-size: 12px;
+}
+`;
