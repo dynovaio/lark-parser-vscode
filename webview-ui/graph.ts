@@ -49,7 +49,10 @@ const lalrControls = document.getElementById('lalr-controls')!;
 const termToggle = document.getElementById('gr-terminals') as HTMLInputElement;
 const impToggle = document.getElementById('gr-imported') as HTMLInputElement;
 const filterInput = document.getElementById('gr-rule-filter') as HTMLInputElement;
-const zoom = attachZoomController(stage);
+const zoomPctEl = document.getElementById('gr-zoom-pct')!;
+const zoom = attachZoomController(stage, (scale) => {
+    zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
+});
 
 let currentGraphKey = '';
 let currentStates: ILalrStatePayload[] = [];
@@ -259,7 +262,8 @@ filterInput.addEventListener('input', () => {
 
 document.getElementById('gr-zoom-in')?.addEventListener('click', () => zoom.zoomIn());
 document.getElementById('gr-zoom-out')?.addEventListener('click', () => zoom.zoomOut());
-document.getElementById('gr-zoom-reset')?.addEventListener('click', () => zoom.reset());
+document.getElementById('gr-zoom-pct')?.addEventListener('click', () => zoom.reset());
+document.getElementById('gr-zoom-reset')?.addEventListener('click', () => zoom.fit());
 document.getElementById('gr-reset-layout')?.addEventListener('click', () => vscode.postMessage({ type: 'resetLayout' }));
 document.getElementById('gr-export-svg')?.addEventListener('click', () => vscode.postMessage({ type: 'exportSvg' }));
 document.getElementById('gr-export-dot')?.addEventListener('click', () => vscode.postMessage({ type: 'exportDot' }));

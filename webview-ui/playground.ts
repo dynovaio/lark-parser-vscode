@@ -291,7 +291,8 @@ showAllAmbigChk.addEventListener('change', emitViewOptions);
 
 document.getElementById('pg-zoom-in')?.addEventListener('click', () => zoom.zoomIn());
 document.getElementById('pg-zoom-out')?.addEventListener('click', () => zoom.zoomOut());
-document.getElementById('pg-zoom-reset')?.addEventListener('click', () => zoom.reset());
+document.getElementById('pg-zoom-pct')?.addEventListener('click', () => zoom.reset());
+document.getElementById('pg-zoom-reset')?.addEventListener('click', () => zoom.fit());
 for (const [id, type] of [['pg-export-svg', 'exportSvg'], ['pg-export-json', 'exportJson'], ['pg-export-dot', 'exportDot']] as const) {
     document.getElementById(id)?.addEventListener('click', () => {
         closeExportMenu();

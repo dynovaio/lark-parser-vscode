@@ -123,7 +123,7 @@ function buildTreeToolbar(): string {
   <span class="spacer"></span>
   <div class="zoom-group" role="group" aria-label="Zoom controls">
     <button id="pg-zoom-out" type="button" aria-label="Zoom out">−</button>
-    <span id="pg-zoom-pct" class="zoom-pct">100%</span>
+    <button id="pg-zoom-pct" class="zoom-pct" type="button" title="Reset zoom to 100%">100%</button>
     <button id="pg-zoom-in" type="button" aria-label="Zoom in">+</button>
     <button id="pg-zoom-reset" type="button">Fit</button>
   </div>
