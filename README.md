@@ -32,24 +32,24 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
   - Case-insensitive strings (`"..."i`), regular expressions (`/.../[imslux]` with dedicated flag scopes), character ranges (`"a".."z"`), repetition bounds (`~ 1..3`), and backslash line continuations
 - **Multi-File Language Server Protocol (LSP) Intelligence**:
   - Cross-file `%import` resolution across standard Lark libraries (`common`, `unicode`, `python`, `lark`), relative modules (`.base`, `..shared`), and custom `lark.grammar.importPaths`
-  - Real-time syntax, semantic, and static linter diagnostics (with `// lark-lint: disable-next-line` inline suppression), context-aware autocompletion, and rich Markdown hover previews
-  - Quick Fixes and AST Refactorings (`Ctrl+.` / `Cmd+.`) including auto-imports, symbol stub generation, unused import/symbol cleanup, rule/terminal extraction, symbol inlining, and left-factoring
+  - **Dual Earley / LALR(1) Validation & Two-Phase Analysis**: Real-time syntax, semantic, LALR(1) shift/reduce & reduce/reduce conflict diagnostics, and static linter diagnostics (with `// lark-lint: disable-next-line` inline suppression), context-aware autocompletion, and rich Markdown hover previews
+  - **Quick Fixes, Interactive AST Refactorings & Refactor Preview** (`Ctrl+.` / `Ctrl+Shift+R`): Auto-imports, symbol stub generation, unused import/symbol cleanup, interactive rule/terminal extraction with custom name validation, extract rules to an imported `.lark` file, convert repeated patterns to parameterized templates, symbol inlining, left-factoring, and native VS Code *Refactor Preview*
   - Cross-file Go to Definition (`F12`), Find References (`Shift+F12`), and safe Rename Symbol (`F2`) across the entire workspace import graph
-  - Inline **CodeLens** reference counts (`N references` opening Peek References) and `%override` / `%extend` origin links
+  - Inline **CodeLens** reference counts (`N references` opening Peek References), `%override` / `%extend` origin links, and lightbulb `💡` improvement suggestions (`lark.codeLens.improvements.enabled`)
   - Theme-agnostic **LSP Semantic Highlighting** (distinguishing template parameters `{x}`, tree aliases `-> node_name`, stdlib imports, and `%declare` abstract symbols) and **AST Folding Ranges** (including `#region` / `#endregion`)
 - **Dedicated Activity Bar Views**:
-  - **Rules**, **Terminals**, and hierarchical **Imports** tree views in the Lark sidebar for instant overview and one-click navigation across local and imported grammars
+  - **Rules**, **Terminals**, hierarchical **Imports**, and **Improvements** tree views in the Lark sidebar for instant overview, one-click navigation across local and imported grammars, and inline apply/dismiss actions for grammar improvements (with persistent dismissal state and reset)
 - **Dual-Mode CST Formatting**:
   - Full-document (*Format Document*) and selection (*Format Selection*) formatting with comment preservation, `// lark-fmt: off` / `// lark-fmt: on` suppression blocks, colon alignment, and `%import` grouping/collapsing
   - Automatic fallback to the bundled formatter whenever the Language Server is disabled (`lark.server.enabled: false`) or unavailable
-  - Zero-config project discovery via `.lark-formatter.toml` or `[tool.lark.format]` in `pyproject.toml`
+  - Project-first configuration discovery (`.lark-formatter.toml` > `[tool.lark.format]` in `pyproject.toml` > optional VS Code fallback settings `lark.format.*`)
 
 ## 🛠️ Requirements
 
 - **Visual Studio Code `1.93.0` or higher** (or any Open VSX compatible editor such as VSCodium, Cursor, or Windsurf)
 - **Python `3.11` or higher** available on your machine (via `lark.server.pythonPath`, the official VS Code Python extension, or system `PATH`)
 
-All required Python libraries (`lark-parser-language-server` `0.7.0` and `lark-parser-formatter` `0.4.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
+All required Python libraries (`lark-parser-language-server` `0.8.0` and `lark-parser-formatter` `0.4.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
 
 ## 📦 Installation
 
@@ -74,11 +74,16 @@ Extension settings in VS Code `settings.json`:
     "lark.server.arguments": [],
     "lark.server.trace": "off",
     "lark.grammar.importPaths": [],
-    "lark.codeLens.references.enabled": true
+    "lark.analysis.parser": "earley",
+    "lark.analysis.startRules": ["start"],
+    "lark.analysis.diagnosticsDebounce": 100,
+    "lark.analysis.modelDebounce": 300,
+    "lark.codeLens.references.enabled": true,
+    "lark.codeLens.improvements.enabled": true
 }
 ```
 
-Formatting style rules are configured at the project level in **`.lark-formatter.toml`** or **`pyproject.toml`** (`[tool.lark.format]`) so your CLI, CI pipelines, and editor always produce identical output:
+Formatting style rules are configured at the project level in **`.lark-formatter.toml`** or **`pyproject.toml`** (`[tool.lark.format]`) so your CLI, CI pipelines, and editor always produce identical output. Optional `lark.format.*` VS Code settings are also available as a **fallback only** when neither project file exists:
 
 ```toml
 # .lark-formatter.toml

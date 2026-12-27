@@ -33,9 +33,11 @@ Open any file with the `.lark` extension (or an extensionless buffer starting wi
 - **Safe Multi-File Rename (`F2`)**: Place the cursor on a rule, terminal, template parameter, or tree alias and press `F2` to rename it consistently across all importing `.lark` files in your workspace.
 - **Inspect definitions on hover**: Hover over any local or imported symbol to view its formatted rule body, modifiers (`inlined`, `conditionally inlined`, `pinned`, `declared`, or `imported`), and source grammar.
 - **Code Folding**: Collapse multiline rules, `%import (...)` blocks, consecutive comment headers, or custom `// #region` ... `// #endregion` sections from the editor gutter.
-- **Browse Rules, Terminals & Imports**: Click the **Lark** icon in the Activity Bar to open the **Rules**, **Terminals**, and **Imports** panels:
+- **Interactive Refactorings & Refactor Preview (`Ctrl+Shift+R`)**: Select any grammar fragment and open the Refactor menu (or right-click context menu) to extract a **Rule**, extract a **Terminal** (with live lexical validation and single vs all-literal replacement), extract rules into a new imported `.lark` file, or convert repeated patterns into parameterized templates. Choose **Preview in Refactor Preview...** to review every edit in VS Code's native diff preview before applying.
+- **Browse Rules, Terminals, Imports & Improvements**: Click the **Lark** icon in the Activity Bar to open the **Rules**, **Terminals**, **Imports**, and **Improvements** panels:
   - Click any **Rule** or **Terminal** to reveal its definition in the active editor.
   - Expand any module in **Imports** (`common`, `.base`, etc.) and click an imported symbol to jump straight to its definition in the target grammar file.
+  - Review suggestions in **Improvements**, click **Apply** (`$(wand)`) to apply them in one click (or open the name prompt for terminal extraction), click **Dismiss** (`$(close)`) to hide a suggestion for the current grammar, or click **Reset Dismissed Improvements** (`$(refresh)`) in the view title bar to restore hidden suggestions.
 
 ## Formatting Grammars
 
@@ -67,6 +69,11 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type **`Lark`** to
 | :--- | :--- | :--- |
 | **Lark: Show Logs** | `lark-parser.showLogs` | Opens the *Lark Parser Extension* output channel showing Python discovery details, bundled/environment package resolution, and server lifecycle events. |
 | **Lark: Restart Language Server** | `lark-parser.restart` | Clears cached Python environment state and cleanly restarts the Lark Language Server process. |
+| **Lark: Extract Selection to Rule...** | `lark-parser.extractRule` | Extracts the active selection into a new lowercase rule definition with live name validation and optional Refactor Preview. |
+| **Lark: Extract Selection to Terminal...** | `lark-parser.extractTerminal` | Extracts the active selection into a new uppercase terminal definition (optionally replacing all matching literals). |
+| **Lark: Extract Rules to Imported Grammar File...** | `lark-parser.extractToFile` | Moves selected rules or terminals into a new `.lark` file and inserts the corresponding `%import` directive. |
+| **Lark: Convert Rule to Parameterized Template...** | `lark-parser.convertToTemplate` | Converts a repeated rule pattern into a reusable parameterized Lark template. |
+| **Lark: Reset Dismissed Improvements** | `lark-parser.resetDismissedImprovements` | Restores all dismissed improvement suggestions for the active grammar file. |
 
 ## Virtual & Remote Workspaces
 
