@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.0 (2026-12-27)
+
+### Bug Fixes
+
+- **refactorings**: preserve CreateFile on preview edits and sync format settings
+
+### Features
+
+- **refactorings**: add improvements view, interactive refactorings, analysis settings, and LSP 0.8.0
+
 ## v0.6.0 (2026-12-27)
 
 ### Bug Fixes
