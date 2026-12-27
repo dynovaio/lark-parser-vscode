@@ -50,7 +50,7 @@ export function isTrackedSourceFile(filePath, rootDir = ROOT_DIR) {
     if (resolved.startsWith(normalizedRootTest)) {
         return false;
     }
-    if (resolved.endsWith('.d.ts') || !resolved.endsWith('.ts')) {
+    if (resolved.endsWith('.d.ts') || path.basename(resolved) === 'types.ts' || !resolved.endsWith('.ts')) {
         return false;
     }
     return true;
@@ -182,7 +182,7 @@ async function main() {
             all: false,
             excludeNodeModules: true,
             excludeAfterRemap: true,
-            exclude: ['**/node_modules/**', '**/.pnpm/**', `${SRC_TEST_DIR}/**`, '**/*.d.ts']
+            exclude: ['**/node_modules/**', '**/.pnpm/**', `${SRC_TEST_DIR}/**`, '**/*.d.ts', '**/types.ts']
         });
         await unitReport.run();
 

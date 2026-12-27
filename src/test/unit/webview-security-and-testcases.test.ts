@@ -64,6 +64,11 @@ describe('webviewSecurity', () => {
             const validPath = path.join(tmpRoot, 'custom.css');
             fs.writeFileSync(validPath, '.rr-label { font-size: 13px; }', 'utf8');
             assert.equal(loadWorkspaceCustomCss(tmpRoot, 'custom.css').includes('font-size: 13px'), true);
+            assert.equal(loadWorkspaceCustomCss(tmpRoot, 'missing.css'), '');
+            fs.mkdirSync(path.join(tmpRoot, 'dir.css'));
+            assert.equal(loadWorkspaceCustomCss(tmpRoot, 'dir.css'), '');
+            fs.writeFileSync(path.join(tmpRoot, 'huge.css'), 'a'.repeat(260 * 1024), 'utf8');
+            assert.equal(loadWorkspaceCustomCss(tmpRoot, 'huge.css'), '');
             assert.equal(loadWorkspaceCustomCss(tmpRoot, '../../etc/passwd'), '');
             assert.equal(loadWorkspaceCustomCss(tmpRoot, '/etc/passwd'), '');
             assert.equal(loadWorkspaceCustomCss(tmpRoot, 'notes.txt'), '');
@@ -124,6 +129,31 @@ describe('testCaseStore', () => {
 
             const afterDelete = deleteTestCase(tmpRoot, 'demo.lark', 'c1');
             assert.equal(afterDelete.length, 0);
+        } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    });
+
+    it('handles malformed, non-array, invalid-entry, and oversized test files gracefully', () => {
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-cases-edge-'));
+        try {
+            const dir = path.join(tmpRoot, '.vscode', 'lark-tests');
+            fs.mkdirSync(dir, { recursive: true });
+            const badPath = resolveTestCaseFilePath(tmpRoot, 'bad.lark')!;
+            fs.writeFileSync(badPath, '{not json', 'utf8');
+            assert.deepEqual(loadTestCases(tmpRoot, 'bad.lark'), []);
+
+            fs.writeFileSync(badPath, JSON.stringify({ not: 'an array' }), 'utf8');
+            assert.deepEqual(loadTestCases(tmpRoot, 'bad.lark'), []);
+
+            fs.writeFileSync(badPath, JSON.stringify([null, { id: 1 }, { id: 'ok', name: 'n', input: 'x', parser: 'bogus', ambiguity: 'bogus' }]), 'utf8');
+            const loaded = loadTestCases(tmpRoot, 'bad.lark');
+            assert.equal(loaded.length, 1);
+            assert.equal(loaded[0].parser, 'earley');
+            assert.equal(loaded[0].ambiguity, 'resolve');
+
+            fs.writeFileSync(badPath, 'x'.repeat(2 * 1024 * 1024 + 32), 'utf8');
+            assert.deepEqual(loadTestCases(tmpRoot, 'bad.lark'), []);
         } finally {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         }

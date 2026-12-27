@@ -172,6 +172,24 @@ suite('Core Modules Coverage Suite', () => {
                 ),
                 undefined
             );
+            assert.strictEqual(await client.getRailroadModel('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getDependencyGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getLalrStateGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getParsePreview('file:///a.lark', { inputText: 'a' }), undefined);
+
+            const fakeRunningClient = {
+                state: 2, // State.Running
+                sendRequest: async () => {
+                    throw new Error('RPC boom');
+                }
+            };
+            (client as unknown as { client: typeof fakeRunningClient }).client = fakeRunningClient;
+            assert.strictEqual(await client.getRailroadModel('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getDependencyGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getLalrStateGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getParsePreview('file:///a.lark', { inputText: 'a' }), undefined);
+            (client as unknown as { client: undefined }).client = undefined;
+
             await client.syncServerConfiguration();
             await client.start();
             await client.stop();
