@@ -6,6 +6,8 @@ src/**
 out/**
 tests/**
 scripts/**
+webview-ui/**
+tsconfig.webview.json
 **/tsconfig.json
 **/.eslintrc.json
 eslint.config.mjs

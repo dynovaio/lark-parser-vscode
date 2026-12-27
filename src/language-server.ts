@@ -31,6 +31,16 @@ import {
 } from './providers/LarkImprovementProvider';
 import { PythonEnvironment } from './python';
 import { getDocumentSelector } from './utils';
+import type {
+    ILarkDependencyGraphOptions,
+    ILarkDependencyGraphResponse,
+    ILarkLalrGraphOptions,
+    ILarkLalrGraphResponse,
+    ILarkParsePreviewRequest,
+    ILarkParsePreviewResponse,
+    ILarkRailroadOptions,
+    ILarkRailroadResponse
+} from './visualization/types';
 import { getWorkspaceRoot } from './workspace';
 
 function serializeRange(range: Range | ISerializedRange): ISerializedRange {
@@ -138,6 +148,9 @@ export class LarkClient implements Disposable {
                     },
                     improvements: {
                         enabled: config.get<boolean>('codeLens.improvements.enabled', true)
+                    },
+                    playground: {
+                        enabled: config.get<boolean>('codeLens.playground.enabled', true)
                     }
                 },
                 analysis: {
@@ -218,6 +231,101 @@ export class LarkClient implements Disposable {
                 `Error requesting lark/documentImprovements for ${uri}: ${(error as Error).message}`
             );
             return [];
+        }
+    }
+
+    async getRailroadModel(
+        uri: string,
+        options?: ILarkRailroadOptions
+    ): Promise<ILarkRailroadResponse | undefined> {
+        if (!this.client || !this.isRunning()) {
+            return undefined;
+        }
+        try {
+            return await this.client.sendRequest<ILarkRailroadResponse>('lark/railroadModel', {
+                textDocument: { uri },
+                ruleName: options?.ruleName,
+                includeTerminals: options?.includeTerminals ?? true,
+                expandTemplates: options?.expandTemplates ?? true,
+                includeImported: options?.includeImported ?? false
+            });
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting lark/railroadModel for ${uri}: ${(error as Error).message}`
+            );
+            return undefined;
+        }
+    }
+
+    async getDependencyGraph(
+        uri: string,
+        options?: ILarkDependencyGraphOptions
+    ): Promise<ILarkDependencyGraphResponse | undefined> {
+        if (!this.client || !this.isRunning()) {
+            return undefined;
+        }
+        try {
+            return await this.client.sendRequest<ILarkDependencyGraphResponse>(
+                'lark/dependencyGraph',
+                {
+                    textDocument: { uri },
+                    includeTerminals: options?.includeTerminals ?? true,
+                    includeImported: options?.includeImported ?? true
+                }
+            );
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting lark/dependencyGraph for ${uri}: ${(error as Error).message}`
+            );
+            return undefined;
+        }
+    }
+
+    async getLalrStateGraph(
+        uri: string,
+        options?: ILarkLalrGraphOptions
+    ): Promise<ILarkLalrGraphResponse | undefined> {
+        if (!this.client || !this.isRunning()) {
+            return undefined;
+        }
+        try {
+            return await this.client.sendRequest<ILarkLalrGraphResponse>('lark/lalrStateGraph', {
+                textDocument: { uri },
+                ruleFilter: options?.ruleFilter,
+                maxStates: options?.maxStates ?? 250
+            });
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting lark/lalrStateGraph for ${uri}: ${(error as Error).message}`
+            );
+            return undefined;
+        }
+    }
+
+    async getParsePreview(
+        uri: string,
+        options: ILarkParsePreviewRequest
+    ): Promise<ILarkParsePreviewResponse | undefined> {
+        if (!this.client || !this.isRunning()) {
+            return undefined;
+        }
+        try {
+            return await this.client.sendRequest<ILarkParsePreviewResponse>('lark/parsePreview', {
+                textDocument: { uri },
+                inputText: options.inputText,
+                startRule: options.startRule,
+                parser: options.parser ?? 'earley',
+                lexer: options.lexer ?? 'auto',
+                ambiguity: options.ambiguity ?? 'resolve',
+                keepAllTokens: options.keepAllTokens ?? false,
+                maybePlaceholders: options.maybePlaceholders ?? false,
+                timeoutMs: options.timeoutMs ?? 2000
+            });
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting lark/parsePreview for ${uri}: ${(error as Error).message}`
+            );
+            return undefined;
         }
     }
 

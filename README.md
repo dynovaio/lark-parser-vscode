@@ -39,6 +39,10 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
   - Theme-agnostic **LSP Semantic Highlighting** (distinguishing template parameters `{x}`, tree aliases `-> node_name`, stdlib imports, and `%declare` abstract symbols) and **AST Folding Ranges** (including `#region` / `#endregion`)
 - **Dedicated Activity Bar Views**:
   - **Rules**, **Terminals**, hierarchical **Imports**, and **Improvements** tree views in the Lark sidebar for instant overview, one-click navigation across local and imported grammars, and inline apply/dismiss actions for grammar improvements (with persistent dismissal state and reset)
+- **Interactive Visualizations & Live Playground**:
+  - **Railroad (Syntax) Diagrams**: Single-rule (cursor-tracking with Pin/Unpin) and full-grammar diagrams with template expansion, inline nonterminal expansion, custom CSS (`lark.railroad.customCss`), and **SVG** / standalone **HTML** export
+  - **Dependency & LALR(1) State Graphs**: Interactive layered DAGs with recursive cycle (SCC) and unreachable-symbol detection, LALR(1) automaton states and conflict inspection, persistent dragged node layouts, and **SVG** / **Graphviz DOT** export
+  - **Lark Live Playground**: Parse live in-memory buffers directly from the **`▶ Test Rule`** CodeLens or editor toolbar with Parse Tree SVG (compact/cluster, vertical/horizontal, **`_ambig`** branch switcher), Token Stream table, Pretty Text, saved test cases (`.vscode/lark-tests/*.json`), and **SVG** / **JSON** / **DOT** export
 - **Dual-Mode CST Formatting**:
   - Full-document (*Format Document*) and selection (*Format Selection*) formatting with comment preservation, `// lark-fmt: off` / `// lark-fmt: on` suppression blocks, colon alignment, and `%import` grouping/collapsing
   - Automatic fallback to the bundled formatter whenever the Language Server is disabled (`lark.server.enabled: false`) or unavailable
