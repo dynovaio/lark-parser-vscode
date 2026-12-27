@@ -120,6 +120,26 @@ export class LarkTestController implements vscode.Disposable {
         return panel;
     }
 
+    public async debugCaseItem(item: vscode.TestItem | undefined): Promise<boolean> {
+        const data = item ? this.meta.get(item) : undefined;
+        const tc = data?.testCase;
+        if (!data || !tc) {
+            return false;
+        }
+        const folder = vscode.workspace.getWorkspaceFolder(data.grammarUri);
+        return vscode.debug.startDebugging(folder, {
+            type: 'lark-debug',
+            name: `Debug: ${tc.name}`,
+            request: 'launch',
+            grammar: data.grammarUri.fsPath,
+            input: tc.input,
+            startRule: tc.startRule,
+            lexer: tc.lexer === 'basic' ? 'basic' : 'contextual',
+            keepAllTokens: tc.keepAllTokens,
+            stopOnEntry: true
+        });
+    }
+
     public deleteCaseItem(item: vscode.TestItem | undefined): boolean {
         const data = item ? this.meta.get(item) : undefined;
         if (!data?.testCase) {
@@ -254,6 +274,10 @@ export function registerLarkTestController(
         vscode.commands.registerCommand(
             `${languageServerModule}.openTestCaseInPlayground`,
             (item?: vscode.TestItem) => controller.openInPlayground(item)
+        ),
+        vscode.commands.registerCommand(
+            `${languageServerModule}.debugTestCase`,
+            (item?: vscode.TestItem) => controller.debugCaseItem(item)
         ),
         vscode.commands.registerCommand(
             `${languageServerModule}.deleteTestCase`,
