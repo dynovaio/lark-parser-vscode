@@ -137,6 +137,7 @@ suite('Core Modules Coverage Suite', () => {
                 .update('server.enabled', false, vscode.ConfigurationTarget.Global);
             await vscode.commands.executeCommand('lark-cmd-t.restart');
         } finally {
+            await vscode.commands.executeCommand('workbench.action.closePanel');
             await vscode.workspace
                 .getConfiguration('lark')
                 .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
@@ -171,6 +172,24 @@ suite('Core Modules Coverage Suite', () => {
                 ),
                 undefined
             );
+            assert.strictEqual(await client.getRailroadModel('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getDependencyGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getLalrStateGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getParsePreview('file:///a.lark', { inputText: 'a' }), undefined);
+
+            const fakeRunningClient = {
+                state: 2, // State.Running
+                sendRequest: async () => {
+                    throw new Error('RPC boom');
+                }
+            };
+            (client as unknown as { client: typeof fakeRunningClient }).client = fakeRunningClient;
+            assert.strictEqual(await client.getRailroadModel('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getDependencyGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getLalrStateGraph('file:///a.lark'), undefined);
+            assert.strictEqual(await client.getParsePreview('file:///a.lark', { inputText: 'a' }), undefined);
+            (client as unknown as { client: undefined }).client = undefined;
+
             await client.syncServerConfiguration();
             await client.start();
             await client.stop();
@@ -187,7 +206,11 @@ suite('Core Modules Coverage Suite', () => {
         fs.writeFileSync(pyPath, 'x = 1\n', 'utf8');
         const larkDocRaw = await vscode.workspace.openTextDocument(filePath);
         const pyDoc = await vscode.workspace.openTextDocument(pyPath);
-        const larkEditor = await vscode.window.showTextDocument(larkDocRaw, { preview: false });
+        const larkEditor = await vscode.window.showTextDocument(larkDocRaw, {
+            viewColumn: vscode.ViewColumn.One,
+            preview: false,
+            preserveFocus: false
+        });
         const larkDoc = larkEditor.document;
         const ctx = createMemoryContext(tmpDir);
         assert.strictEqual(

@@ -21,7 +21,7 @@ code --install-extension dynova.vscode-lark-parser
 Search for **`dynova.vscode-lark-parser`** in your editor's Extensions view, or download the `.vsix` package from [Open VSX](https://open-vsx.org/extension/dynova/vscode-lark-parser) or the [GitLab Releases page](https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/releases) and install it via:
 
 ```bash
-codium --install-extension vscode-lark-parser-0.7.0.vsix
+codium --install-extension vscode-lark-parser-0.8.0.vsix
 ```
 
 ## Editing, Navigating & Refactoring Grammars
@@ -74,6 +74,11 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type **`Lark`** to
 | **Lark: Extract Rules to Imported Grammar File...** | `lark-parser.extractToFile` | Moves selected rules or terminals into a new `.lark` file and inserts the corresponding `%import` directive. |
 | **Lark: Convert Rule to Parameterized Template...** | `lark-parser.convertToTemplate` | Converts a repeated rule pattern into a reusable parameterized Lark template. |
 | **Lark: Reset Dismissed Improvements** | `lark-parser.resetDismissedImprovements` | Restores all dismissed improvement suggestions for the active grammar file. |
+| **Lark: Show Railroad Diagram for Rule** | `lark-parser.showRailroadRule` | Opens the Railroad Diagram panel focused on the rule or terminal under the cursor. |
+| **Lark: Show Railroad Diagram for All Rules** | `lark-parser.showRailroadAll` | Opens the Railroad Diagram panel showing all rules with live search filtering and export actions. |
+| **Lark: Show Rule Dependency Graph** | `lark-parser.showDependencyGraph` | Opens the interactive rule and module dependency graph with recursive cycle and reachability inspection. |
+| **Lark: Show LALR(1) State & Conflict Graph** | `lark-parser.showLalrGraph` | Opens the LALR(1) automaton state graph with item sets and shift/reduce or reduce/reduce conflict inspection. |
+| **Lark: Open Live Playground** | `lark-parser.openPlayground` | Launches the interactive Live Playground with hybrid inline or linked native editor input, native error diagnostics, `Earley`/`LALR` selector, collapsible `Options ▾` popover, parse tree SVG, token stream, `_ambig` branch switcher, `Export ▾` menu, and **`+ Save as Test Case`** integrated with the native **Testing** explorer (`.vscode/lark-tests/<grammar>.json`). |
 
 ## Virtual & Remote Workspaces
 

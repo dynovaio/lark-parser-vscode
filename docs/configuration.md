@@ -19,6 +19,12 @@ Configure these options in your User, Remote, or Workspace `settings.json`:
 | `lark.analysis.modelDebounce` | `integer` | `300` | `window` | Debounce delay (ms) before Phase 2 linting, improvements, and symbol-model updates run after edits. |
 | `lark.codeLens.references.enabled` | `boolean` | `true` | `window` | Show inline CodeLens reference counts (`N references`) and `%override` / `%extend` origin links above rules and terminals. |
 | `lark.codeLens.improvements.enabled` | `boolean` | `true` | `window` | Show inline lightbulb `💡` CodeLens suggestions for grammar improvements above rules and literals. |
+| `lark.codeLens.playground.enabled` | `boolean` | `true` | `window` | Show inline `▶ Test Rule` CodeLens actions above rules to launch the Live Playground. |
+| `lark.railroad.followCursor` | `boolean` | `true` | `window` | Automatically update the single-rule Railroad Diagram panel as the editor cursor moves between rules and terminals. |
+| `lark.railroad.expandTemplates` | `boolean` | `true` | `window` | Expand parameterized template calls (`rule{a, b}`) inline in Railroad Diagrams by default. |
+| `lark.railroad.customCss` | `string` | `""` | `resource` | Optional workspace-relative path to a custom CSS stylesheet applied to Railroad Diagrams and standalone HTML exports. |
+| `lark.playground.debounce` | `integer` | `150` | `window` | Debounce delay (ms) before re-parsing test input in the Lark Live Playground. |
+| `lark.graphs.maxLalrStates` | `integer` | `250` | `window` | Maximum number of LALR(1) automaton states rendered at once in the LALR State Graph view. |
 | `lark.format.*` | *various* | *see below* | `resource` | Optional fallback formatter settings used **only** when neither `.lark-formatter.toml` nor `[tool.lark.format]` in `pyproject.toml` is found in the file's directory hierarchy. |
 
 - Changing any `lark.server.*` setting—or switching the active interpreter in the official Python extension (`ms-python.python`)—automatically reloads the server without restarting VS Code.

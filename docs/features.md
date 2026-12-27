@@ -49,6 +49,20 @@ The extension adds a dedicated **Lark** icon to the VS Code Activity Bar contain
 
 All four views stay synchronized automatically on startup, tab switches, configuration changes (`lark.grammar.importPaths`, `lark.analysis.*`, `lark.codeLens.improvements.enabled`), and live edits (aligned to `lark.analysis.modelDebounce`), and clear cleanly when switching away from `.lark` files.
 
+## Visual Diagrams & Live Playground
+
+- **Railroad (Syntax) Diagrams**: Render single-rule diagrams that automatically follow the cursor (with a *Pin rule* toggle) or full-grammar diagrams with live search filtering, toggles for terminals, parameterized template expansion, and imported symbols, inline expansion of nonterminal references, `Ctrl`/`Cmd`+click navigation to rule definitions, optional custom CSS (`lark.railroad.customCss`), and **SVG** / standalone **HTML** export.
+- **Grammar Dependency & LALR(1) State Graphs**:
+  - **Dependencies**: Directed rule and module dependency graph highlighting strongly connected recursive cycles (Tarjan SCCs) and unreachable symbols.
+  - **LALR(1) States**: Interactive automaton graph displaying kernel/closure items (`•`), reductions, shift/reduce and reduce/reduce conflicts, rule filtering, and truncation notices controlled by `lark.graphs.maxLalrStates`.
+  - Drag-and-drop node positioning persisted per grammar in `workspaceState` (with **Reset Layout**), zoom/pan controls, double-click jump to definition, and **SVG** / **Graphviz DOT** export.
+- **Lark Live Playground & Parse Tree Inspector**:
+  - Launch directly from the inline **`▶ Test Rule`** CodeLens (`lark.codeLens.playground.enabled`), editor title bar, editor context menu, or the **Rules** Activity Bar view.
+  - Parse sample input against your live in-memory `.lark` buffer using either the compact inline input or a **linked native VS Code editor** (**`Open in Editor`** / **`Link…`** / **`Unlink`**) with full line numbers, multi-cursor, autocomplete, user keybindings, native `DiagnosticCollection` error squiggles, and live cursor status.
+  - Streamlined controls with quick **`Start`** + segmented **`Earley | LALR`** selector, collapsible **`Options ▾`** popover (`Lexer`, `Ambiguity`, `Keep all tokens`, `Maybe placeholders`), **`+ Save as Test Case`** (prompted via native VS Code input box and persisted in `.vscode/lark-tests/<grammar>.json`), translucent error banners with **`Jump to error`** and expected token chips, **Parse Tree (SVG)** (compact/cluster layouts, vertical/horizontal directions, collapsible subtrees, conditional **`_ambig`** branch comparison, zoom `%`, and a single **`Export ▾`** menu for SVG/JSON/Graphviz DOT), **Token Stream** table, and **Pretty Text** output.
+  - **Native VS Code Test Explorer Integration (`Testing`)**: Browse, filter, run individually or in batch, and inspect failures for all saved grammar test cases in `.vscode/lark-tests/*.json` with inline **`Open in Live Playground`** and **`Delete Test Case`** actions.
+  - Click any parse tree node or token row to highlight its offset range in the input (inline or linked editor) and reveal its grammar definition.
+
 ## Dual-Mode CST Formatting
 
 Formatting is powered by **`lark-parser-formatter` (`v0.4.0`)**, a Concrete Syntax Tree formatter that preserves comments and guarantees semantic equivalence.

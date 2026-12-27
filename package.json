@@ -187,6 +187,46 @@
                     "scope": "window",
                     "description": "Show inline lightbulb CodeLens suggestions for grammar improvements above rules and literals."
                 },
+                "lark.codeLens.playground.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Show inline '▶ Test Rule' CodeLens actions above rules to launch the Live Playground."
+                },
+                "lark.railroad.followCursor": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Automatically update the single-rule Railroad Diagram panel as the editor cursor moves between rules and terminals."
+                },
+                "lark.railroad.expandTemplates": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Expand parameterized template calls (rule{a, b}) inline in Railroad Diagrams by default."
+                },
+                "lark.railroad.customCss": {
+                    "type": "string",
+                    "default": "",
+                    "scope": "resource",
+                    "description": "Optional workspace-relative path to a custom CSS stylesheet applied to Railroad Diagrams and standalone HTML exports."
+                },
+                "lark.playground.debounce": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5000,
+                    "default": 150,
+                    "scope": "window",
+                    "description": "Debounce delay (in milliseconds) before re-parsing test input in the Lark Live Playground."
+                },
+                "lark.graphs.maxLalrStates": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 2000,
+                    "default": 250,
+                    "scope": "window",
+                    "description": "Maximum number of LALR(1) automaton states rendered at once in the LALR State Graph view."
+                },
                 "lark.analysis.parser": {
                     "type": "string",
                     "enum": [
@@ -404,6 +444,48 @@
                 "command": "lark-parser.dismissImprovement",
                 "title": "Dismiss Improvement",
                 "icon": "$(close)"
+            },
+            {
+                "command": "lark-parser.showRailroadRule",
+                "title": "Show Railroad Diagram for Rule",
+                "category": "Lark",
+                "icon": "$(type-hierarchy-sub)"
+            },
+            {
+                "command": "lark-parser.showRailroadAll",
+                "title": "Show Railroad Diagram for All Rules",
+                "category": "Lark",
+                "icon": "$(type-hierarchy)"
+            },
+            {
+                "command": "lark-parser.showDependencyGraph",
+                "title": "Show Rule Dependency Graph",
+                "category": "Lark",
+                "icon": "$(references)"
+            },
+            {
+                "command": "lark-parser.showLalrGraph",
+                "title": "Show LALR(1) State & Conflict Graph",
+                "category": "Lark",
+                "icon": "$(circuit-board)"
+            },
+            {
+                "command": "lark-parser.openPlayground",
+                "title": "Open Live Playground",
+                "category": "Lark",
+                "icon": "$(play)"
+            },
+            {
+                "command": "lark-parser.openTestCaseInPlayground",
+                "title": "Open in Live Playground",
+                "category": "Lark",
+                "icon": "$(link-external)"
+            },
+            {
+                "command": "lark-parser.deleteTestCase",
+                "title": "Delete Test Case",
+                "category": "Lark",
+                "icon": "$(trash)"
             }
         ],
         "menus": {
@@ -415,6 +497,38 @@
                 {
                     "command": "lark-parser.dismissImprovement",
                     "when": "false"
+                },
+                {
+                    "command": "lark-parser.openTestCaseInPlayground",
+                    "when": "false"
+                },
+                {
+                    "command": "lark-parser.deleteTestCase",
+                    "when": "false"
+                }
+            ],
+            "testing/item/context": [
+                {
+                    "command": "lark-parser.openTestCaseInPlayground",
+                    "when": "controllerId == lark-parser-tests && testId =~ /^case:/",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "lark-parser.deleteTestCase",
+                    "when": "controllerId == lark-parser-tests && testId =~ /^case:/",
+                    "group": "inline@2"
+                }
+            ],
+            "editor/title": [
+                {
+                    "command": "lark-parser.openPlayground",
+                    "when": "editorLangId == lark",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "lark-parser.showRailroadRule",
+                    "when": "editorLangId == lark",
+                    "group": "navigation@2"
                 }
             ],
             "view/title": [
@@ -434,9 +548,29 @@
                     "command": "lark-parser.dismissImprovement",
                     "when": "view == lark.improvements && viewItem == larkImprovementItem",
                     "group": "inline@2"
+                },
+                {
+                    "command": "lark-parser.openPlayground",
+                    "when": "view == lark.rules && viewItem == larkRule",
+                    "group": "inline@1"
+                },
+                {
+                    "command": "lark-parser.showRailroadRule",
+                    "when": "view == lark.rules && viewItem == larkRule",
+                    "group": "inline@2"
                 }
             ],
             "editor/context": [
+                {
+                    "command": "lark-parser.openPlayground",
+                    "when": "editorLangId == lark",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "lark-parser.showRailroadRule",
+                    "when": "editorLangId == lark",
+                    "group": "navigation@2"
+                },
                 {
                     "command": "lark-parser.extractRule",
                     "when": "editorLangId == lark && editorHasSelection",
@@ -497,8 +631,8 @@
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p . -w --outDir out",
         "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
-        "check-types": "tsc --noEmit",
-        "lint": "eslint src scripts _site/plugins esbuild.mjs eslint.config.mjs .vscode-test.mjs --max-warnings=0",
+        "check-types": "tsc --noEmit && tsc --noEmit -p tsconfig.webview.json",
+        "lint": "eslint src webview-ui scripts _site/plugins esbuild.mjs eslint.config.mjs .vscode-test.mjs --max-warnings=0",
         "lint:docs": "markdownlint-cli2 \"README.md\" \"CONTRIBUTING.md\" \"CODE_OF_CONDUCT.md\" \"docs/**/*.md\"",
         "docs:build": "node scripts/run-myst.mjs build --html",
         "docs:start": "node scripts/run-myst.mjs start",

@@ -21,6 +21,8 @@ import { LarkTerminal, LarkTerminalProvider } from './providers/LarkTerminalProv
 import { PythonEnvironment, PythonExtension, PythonInterpreter } from './python';
 import { appendInteractiveCodeActions, registerRefactoringCommands } from './refactoring';
 import { getLanguageServerInfo } from './settings';
+import { registerLarkTestController } from './testing/LarkTestController';
+import { registerWebviewCommands } from './webviews';
 
 let larkClient: LarkClient | undefined;
 
@@ -147,6 +149,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         dismissalStore,
         () => symbolViewsSyncDisposable.refresh()
     );
+    const testExplorer = registerLarkTestController(context, languageServerModule, client);
+    const webviewCommands = registerWebviewCommands(
+        context,
+        languageServerModule,
+        client,
+        (uri) => testExplorer.controller.refreshGrammar(uri)
+    );
 
     const configurationDisposable = vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('lark.server')) {
@@ -155,6 +164,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             event.affectsConfiguration('lark.grammar.importPaths') ||
             event.affectsConfiguration('lark.analysis') ||
             event.affectsConfiguration('lark.codeLens.improvements.enabled') ||
+            event.affectsConfiguration('lark.codeLens.playground.enabled') ||
             event.affectsConfiguration('lark.format')
         ) {
             void client.syncServerConfiguration().then(() => {
@@ -184,6 +194,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         showReferencesCommand,
         openImportedGrammarCommand,
         ...refactoringCommands,
+        ...testExplorer.disposables,
+        ...webviewCommands,
         configurationDisposable
     );
 
