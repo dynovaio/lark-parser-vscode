@@ -142,4 +142,25 @@ describe('CI/CD Coverage and JUnit Reporting Configuration', () => {
         assert.ok(gitlabCi.includes('path: cobertura.xml'));
         assert.ok(gitlabCi.includes('report -r cobertura.xml'));
     });
+
+    it('excludes pure-type types.ts files and verifies they emit zero runtime exports', () => {
+        const compiledTypesPath = path.join(ROOT_DIR, 'out', 'visualization', 'types.js');
+        assert.ok(fs.existsSync(compiledTypesPath));
+        const loaded = require(compiledTypesPath) as Record<string, unknown>;
+        assert.deepStrictEqual(Object.keys(loaded), []);
+
+        const scriptUrl = pathToFileURL(path.join(ROOT_DIR, 'scripts', 'run-coverage.mjs')).toString();
+        const typeSrc = path.join(ROOT_DIR, 'src', 'visualization', 'types.ts');
+        const result = execFileSync(
+            process.execPath,
+            [
+                '--input-type=module',
+                '-e',
+                `import { isTrackedSourceFile } from ${JSON.stringify(scriptUrl)};` +
+                    `console.log(String(isTrackedSourceFile(${JSON.stringify(typeSrc)})));`
+            ],
+            { cwd: ROOT_DIR, encoding: 'utf8' }
+        ).trim();
+        assert.strictEqual(result, 'false');
+    });
 });
