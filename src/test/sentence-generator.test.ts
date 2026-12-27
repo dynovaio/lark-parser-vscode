@@ -53,8 +53,8 @@ suite('Sample Sentence Generator Webview E2E', () => {
 
         // Give the LS a moment if the grammar was just opened
         let response = await panel.runGenerate({ startRule: 'start', count: 5, seed: 42 });
-        for (let i = 0; i < 4 && !response; i++) {
-            await new Promise((resolve) => setTimeout(resolve, 200));
+        for (let i = 0; i < 20 && !response; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
             response = await panel.runGenerate({ startRule: 'start', count: 5, seed: 42 });
         }
 

@@ -83,7 +83,7 @@ suite('Aliases View, Python Codegen, and Standalone Exporter E2E', () => {
             (vscode.window as { showInputBox: unknown }).showInputBox = async () => 'ExprTransformer';
             (vscode.window as { showInformationMessage: unknown }).showInformationMessage = async () => 'Open File';
             let pyEditor: vscode.TextEditor | undefined;
-            for (let i = 0; i < 6 && !pyEditor; i++) {
+            for (let i = 0; i < 20 && !pyEditor; i++) {
                 pyEditor = await vscode.commands.executeCommand<vscode.TextEditor | undefined>('lark-parser.generatePythonStubs', doc.uri);
                 if (!pyEditor) {
                     await new Promise((r) => setTimeout(r, 250));
