@@ -1,15 +1,32 @@
 import {
+    Command,
     Disposable,
     DocumentSymbol,
     Event,
     EventEmitter,
+    IconPath,
     ProviderResult,
     SymbolInformation,
+    SymbolKind,
     TextDocument,
     TreeDataProvider,
-    TreeItem
+    TreeItem,
+    TreeItemCollapsibleState,
+    Uri,
+    window
 } from 'vscode';
-import { getLanguageInfo } from '../settings';
+import { getLanguageInfo, getLanguageServerInfo } from '../settings';
+
+export function buildThemedSvgIconPath(
+    extensionUri: Uri,
+    darkAssetName: string,
+    lightAssetName: string
+): IconPath {
+    return {
+        light: Uri.joinPath(extensionUri, 'images', darkAssetName),
+        dark: Uri.joinPath(extensionUri, 'images', lightAssetName)
+    };
+}
 
 export abstract class LarkTreeDataProvider<T extends TreeItem>
     implements TreeDataProvider<T>, Disposable
@@ -59,6 +76,47 @@ export abstract class LarkTreeDataProvider<T extends TreeItem>
 
     dispose(): void {
         this._onDidChangeTreeData.dispose();
+    }
+
+    protected captureSymbolsByKind(
+        document: TextDocument,
+        symbols: SymbolInformation[] | DocumentSymbol[],
+        targetKind: SymbolKind,
+        commandTitle: string,
+        createItem: (name: string, state: TreeItemCollapsibleState, command: Command) => T
+    ): void {
+        const activeDocument = window.activeTextEditor?.document;
+        if (activeDocument && activeDocument.uri.toString() !== document.uri.toString()) {
+            return;
+        }
+
+        const { id: languageId } = getLanguageInfo();
+        if (document.languageId !== languageId) {
+            this.clear();
+            return;
+        }
+
+        const { module: languageServerModule } = getLanguageServerInfo();
+        const capturedChildren: T[] = [];
+
+        for (const symbol of symbols ?? []) {
+            if (symbol.kind === targetKind) {
+                const range =
+                    'selectionRange' in symbol ? symbol.selectionRange : symbol.location.range;
+
+                const command: Command = {
+                    title: commandTitle,
+                    command: `${languageServerModule}.revealRange`,
+                    arguments: [document, range]
+                };
+                capturedChildren.push(
+                    createItem(symbol.name, TreeItemCollapsibleState.None, command)
+                );
+            }
+        }
+
+        this.document = document;
+        this.setChildren(capturedChildren);
     }
 
     abstract captureChildren(
