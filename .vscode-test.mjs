@@ -6,7 +6,7 @@ export default defineConfig({
     tests: [
         {
             label: 'extension-e2e',
-            files: 'out/test/extension.test.js',
+            files: 'out/test/*.test.js',
             srcDir: 'src',
             launchArgs: ['--disable-extensions', '--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox'],
             mocha: {

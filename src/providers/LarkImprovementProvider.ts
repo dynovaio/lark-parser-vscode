@@ -10,12 +10,14 @@ import {
     TreeDataProvider,
     TreeItem,
     TreeItemCollapsibleState,
-    Uri,
-    window
+    Uri
 } from 'vscode';
 import { ISerializedRange } from '../commands';
-import { getLanguageInfo, getLanguageServerInfo } from '../settings';
-import { buildThemedSvgIconPath } from './LarkTreeDataProvider';
+import { getLanguageServerInfo } from '../settings';
+import {
+    buildThemedSvgIconPath,
+    shouldCaptureActiveLarkDocument
+} from './LarkTreeDataProvider';
 
 const DISMISSED_IMPROVEMENTS_KEY = 'lark.dismissedImprovements';
 
@@ -156,14 +158,7 @@ export class LarkImprovementProvider implements TreeDataProvider<LarkImprovement
         document: TextDocument,
         entries: ILarkImprovementPayload[]
     ): void {
-        const activeDocument = window.activeTextEditor?.document;
-        if (activeDocument && activeDocument.uri.toString() !== document.uri.toString()) {
-            return;
-        }
-
-        const { id: languageId } = getLanguageInfo();
-        if (document.languageId !== languageId) {
-            this.clear();
+        if (!shouldCaptureActiveLarkDocument(document, () => this.clear())) {
             return;
         }
 

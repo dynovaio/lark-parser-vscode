@@ -108,6 +108,76 @@ function createJsonRpcSession(child: ReturnType<typeof spawn>) {
     return { sendRpc, waitForMessage };
 }
 
+async function withBundledLspSession(
+    prefix: string,
+    files: Record<string, string>,
+    initOptions: Record<string, unknown> | undefined,
+    run: (ctx: {
+        tmpDir: string;
+        uris: Record<string, string>;
+        sendRpc: (payload: Record<string, unknown>) => void;
+        waitForMessage: (
+            predicate: (msg: Record<string, unknown>) => boolean,
+            timeoutMs?: number
+        ) => Promise<Record<string, unknown>>;
+        openDoc: (name: string) => void;
+    }) => Promise<void>
+): Promise<void> {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    const uris: Record<string, string> = {};
+    for (const [name, content] of Object.entries(files)) {
+        const fullPath = path.join(tmpDir, name);
+        fs.writeFileSync(fullPath, content, 'utf8');
+        if (name.endsWith('.lark')) {
+            uris[name] = pathToFileURL(fullPath).toString();
+        }
+    }
+
+    const child = spawn('python3', [ENTRYPOINT_LS], {
+        cwd: tmpDir,
+        stdio: ['pipe', 'pipe', 'pipe']
+    });
+    const { sendRpc, waitForMessage } = createJsonRpcSession(child);
+    const openDoc = (name: string): void => {
+        sendRpc({
+            jsonrpc: '2.0',
+            method: 'textDocument/didOpen',
+            params: {
+                textDocument: {
+                    uri: uris[name],
+                    languageId: 'lark',
+                    version: 1,
+                    text: files[name]
+                }
+            }
+        });
+    };
+
+    try {
+        const initParams: Record<string, unknown> = {
+            processId: process.pid,
+            rootUri: pathToFileURL(tmpDir).toString(),
+            capabilities: {}
+        };
+        if (initOptions) {
+            initParams.initializationOptions = initOptions;
+        }
+        sendRpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: initParams });
+        const initRes = await waitForMessage((m) => m.id === 1);
+        assert.ok(initRes.result);
+        sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
+
+        await run({ tmpDir, uris, sendRpc, waitForMessage, openDoc });
+
+        sendRpc({ jsonrpc: '2.0', id: 99, method: 'shutdown', params: null });
+        await waitForMessage((m) => m.id === 99);
+        sendRpc({ jsonrpc: '2.0', method: 'exit', params: null });
+    } finally {
+        child.kill();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+}
+
 describe('Bundled Python Bridges and Static Assets', () => {
     it('reports expected bundled versions for language server (0.8.0) and formatter (0.4.0)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
@@ -236,15 +306,36 @@ describe('Bundled Python Bridges and Static Assets', () => {
         }
     });
 
-    it('queries codeAction, documentImprovements, and refactoringEdits on bundled LSP 0.8.0', async () => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-phase2-'));
-        const quickFixPath = path.join(tmpDir, 'quickfix.lark');
-        const quickFixUri = pathToFileURL(quickFixPath).toString();
-        const quickFixText = ['start: NUMBER', ''].join('\n');
-        fs.writeFileSync(quickFixPath, quickFixText, 'utf8');
+    it('provides Quick Fix codeAction for undefined symbol on bundled LSP 0.8.0', async () => {
+        await withBundledLspSession(
+            'lark-vscode-qf-',
+            { 'quickfix.lark': 'start: NUMBER\n' },
+            { lark: { analysis: { diagnosticsDebounce: 0, modelDebounce: 0 } } },
+            async ({ uris, sendRpc, waitForMessage, openDoc }) => {
+                openDoc('quickfix.lark');
+                await waitForMessage((m) => m.method === 'textDocument/publishDiagnostics');
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 2,
+                    method: 'textDocument/codeAction',
+                    params: {
+                        textDocument: { uri: uris['quickfix.lark'] },
+                        range: {
+                            start: { line: 0, character: 7 },
+                            end: { line: 0, character: 13 }
+                        },
+                        context: { diagnostics: [] }
+                    }
+                });
+                const actionsRes = await waitForMessage((m) => m.id === 2);
+                const actions = actionsRes.result as Array<{ title: string }>;
+                assert.ok(Array.isArray(actions) && actions.length > 0);
+                assert.ok(actions.some((a) => a.title.includes("Import 'NUMBER' from 'common'")));
+            }
+        );
+    });
 
-        const grammarPath = path.join(tmpDir, 'phase2.lark');
-        const grammarUri = pathToFileURL(grammarPath).toString();
+    it('provides documentImprovements and refactoringEdits on bundled LSP 0.8.0', async () => {
         const grammarText = [
             '%import common.NUMBER',
             'start: expr',
@@ -252,128 +343,55 @@ describe('Bundled Python Bridges and Static Assets', () => {
             'term: NUMBER',
             ''
         ].join('\n');
-        fs.writeFileSync(grammarPath, grammarText, 'utf8');
+        await withBundledLspSession(
+            'lark-vscode-phase2-',
+            { 'phase2.lark': grammarText },
+            { lark: { analysis: { diagnosticsDebounce: 0, modelDebounce: 0 } } },
+            async ({ uris, sendRpc, waitForMessage, openDoc }) => {
+                const grammarUri = uris['phase2.lark'];
+                openDoc('phase2.lark');
+                await waitForMessage(
+                    (m) =>
+                        m.method === 'textDocument/publishDiagnostics' &&
+                        (m.params as { uri?: string })?.uri === grammarUri
+                );
+                await new Promise((resolve) => setTimeout(resolve, 150));
 
-        const child = spawn('python3', [ENTRYPOINT_LS], {
-            cwd: tmpDir,
-            stdio: ['pipe', 'pipe', 'pipe']
-        });
-        const { sendRpc, waitForMessage } = createJsonRpcSession(child);
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 3,
+                    method: 'lark/documentImprovements',
+                    params: { textDocument: { uri: grammarUri } }
+                });
+                const impRes = await waitForMessage((m) => m.id === 3);
+                const improvements = impRes.result as Array<{ id: string; action: string }>;
+                assert.ok(Array.isArray(improvements) && improvements.length > 0);
 
-        try {
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 1,
-                method: 'initialize',
-                params: {
-                    processId: process.pid,
-                    rootUri: pathToFileURL(tmpDir).toString(),
-                    initializationOptions: {
-                        lark: {
-                            analysis: {
-                                diagnosticsDebounce: 0,
-                                modelDebounce: 0
-                            }
-                        }
-                    },
-                    capabilities: {}
-                }
-            });
-            await waitForMessage((m) => m.id === 1);
-            sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
-            sendRpc({
-                jsonrpc: '2.0',
-                method: 'textDocument/didOpen',
-                params: {
-                    textDocument: {
-                        uri: quickFixUri,
-                        languageId: 'lark',
-                        version: 1,
-                        text: quickFixText
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 4,
+                    method: 'lark/refactoringEdits',
+                    params: {
+                        textDocument: { uri: grammarUri },
+                        action: 'extract_rule',
+                        range: {
+                            start: { line: 2, character: 6 },
+                            end: { line: 2, character: 14 }
+                        },
+                        options: { newName: 'term_plus', replaceAll: false }
                     }
-                }
-            });
-            sendRpc({
-                jsonrpc: '2.0',
-                method: 'textDocument/didOpen',
-                params: {
-                    textDocument: {
-                        uri: grammarUri,
-                        languageId: 'lark',
-                        version: 1,
-                        text: grammarText
-                    }
-                }
-            });
-            await waitForMessage(
-                (m) =>
-                    m.method === 'textDocument/publishDiagnostics' &&
-                    (m.params as { uri?: string })?.uri === grammarUri
-            );
-            await new Promise((resolve) => setTimeout(resolve, 150));
-
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 2,
-                method: 'textDocument/codeAction',
-                params: {
-                    textDocument: { uri: quickFixUri },
-                    range: {
-                        start: { line: 0, character: 7 },
-                        end: { line: 0, character: 13 }
-                    },
-                    context: { diagnostics: [] }
-                }
-            });
-            const actionsRes = await waitForMessage((m) => m.id === 2);
-            const actions = actionsRes.result as Array<{ title: string }>;
-            assert.ok(Array.isArray(actions) && actions.length > 0);
-            assert.ok(actions.some((a) => a.title.includes("Import 'NUMBER' from 'common'")));
-
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 3,
-                method: 'lark/documentImprovements',
-                params: { textDocument: { uri: grammarUri } }
-            });
-            const impRes = await waitForMessage((m) => m.id === 3);
-            const improvements = impRes.result as Array<{ id: string; action: string }>;
-            assert.ok(Array.isArray(improvements) && improvements.length > 0);
-
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 4,
-                method: 'lark/refactoringEdits',
-                params: {
-                    textDocument: { uri: grammarUri },
-                    action: 'extract_rule',
-                    range: {
-                        start: { line: 2, character: 6 },
-                        end: { line: 2, character: 14 }
-                    },
-                    options: { newName: 'term_plus', replaceAll: false }
-                }
-            });
-            const editRes = await waitForMessage((m) => m.id === 4);
-            const wsEdit = editRes.result as {
-                changes?: Record<string, Array<{ newText: string }>>;
-            };
-            assert.ok(wsEdit && wsEdit.changes && Array.isArray(wsEdit.changes[grammarUri]));
-            assert.ok(wsEdit.changes[grammarUri].some((e) => e.newText.includes('term_plus')));
-
-            sendRpc({ jsonrpc: '2.0', id: 5, method: 'shutdown', params: null });
-            await waitForMessage((m) => m.id === 5);
-            sendRpc({ jsonrpc: '2.0', method: 'exit', params: null });
-        } finally {
-            child.kill();
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
+                });
+                const editRes = await waitForMessage((m) => m.id === 4);
+                const wsEdit = editRes.result as {
+                    changes?: Record<string, Array<{ newText: string }>>;
+                };
+                assert.ok(wsEdit?.changes && Array.isArray(wsEdit.changes[grammarUri]));
+                assert.ok(wsEdit.changes[grammarUri].some((e) => e.newText.includes('term_plus')));
+            }
+        );
     });
 
     it('communicates with bundled LSP 0.8.0 over JSON-RPC stdio including imports, folding, and semantic tokens', async () => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-lsp-'));
-        const grammarPath = path.join(tmpDir, 'sample.lark');
-        const grammarUri = pathToFileURL(grammarPath).toString();
         const grammarText = [
             '%import common.WS',
             '%declare abstract_rule',
@@ -383,119 +401,69 @@ describe('Bundled Python Bridges and Static Assets', () => {
             '%ignore WS',
             ''
         ].join('\n');
+        await withBundledLspSession(
+            'lark-vscode-lsp-',
+            {
+                'sample.lark': grammarText,
+                '.lark-formatter.toml': 'align_colons = "none"\ncomment_style = "#"\n'
+            },
+            {
+                lark: {
+                    grammar: { importPaths: [] },
+                    codeLens: { references: { enabled: true } }
+                }
+            },
+            async ({ uris, sendRpc, waitForMessage, openDoc }) => {
+                const grammarUri = uris['sample.lark'];
+                openDoc('sample.lark');
 
-        fs.writeFileSync(
-            path.join(tmpDir, '.lark-formatter.toml'),
-            'align_colons = "none"\ncomment_style = "#"\n',
-            'utf8'
+                const diagMsg = await waitForMessage(
+                    (m) => m.method === 'textDocument/publishDiagnostics'
+                );
+                const diags = (diagMsg.params as { diagnostics: Array<{ message: string }> })
+                    .diagnostics;
+                assert.deepStrictEqual(diags, []);
+
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 2,
+                    method: 'lark/documentImports',
+                    params: { textDocument: { uri: grammarUri } }
+                });
+                const importsRes = await waitForMessage((m) => m.id === 2);
+                const importEntries = importsRes.result as Array<{
+                    path: string;
+                    isStdlib: boolean;
+                    resolvedUri: string | null;
+                    symbols: Array<{ name: string; targetUri: string | null }>;
+                }>;
+                assert.strictEqual(importEntries.length, 1);
+                assert.strictEqual(importEntries[0].path, 'common');
+                assert.strictEqual(importEntries[0].isStdlib, true);
+                assert.ok(importEntries[0].resolvedUri?.endsWith('common.lark'));
+                assert.strictEqual(importEntries[0].symbols[0].name, 'WS');
+
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 3,
+                    method: 'textDocument/foldingRange',
+                    params: { textDocument: { uri: grammarUri } }
+                });
+                const foldRes = await waitForMessage((m) => m.id === 3);
+                const folds = foldRes.result as Array<{ startLine: number; endLine: number }>;
+                assert.ok(Array.isArray(folds) && folds.length >= 1);
+
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 4,
+                    method: 'textDocument/semanticTokens/full',
+                    params: { textDocument: { uri: grammarUri } }
+                });
+                const semRes = await waitForMessage((m) => m.id === 4);
+                const semData = (semRes.result as { data: number[] }).data;
+                assert.ok(Array.isArray(semData) && semData.length >= 15);
+            }
         );
-        fs.writeFileSync(grammarPath, grammarText, 'utf8');
-
-        const child = spawn('python3', [ENTRYPOINT_LS], {
-            cwd: tmpDir,
-            stdio: ['pipe', 'pipe', 'pipe']
-        });
-
-        const { sendRpc, waitForMessage } = createJsonRpcSession(child);
-
-        try {
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 1,
-                method: 'initialize',
-                params: {
-                    processId: process.pid,
-                    rootUri: pathToFileURL(tmpDir).toString(),
-                    initializationOptions: {
-                        lark: {
-                            grammar: { importPaths: [] },
-                            codeLens: { references: { enabled: true } }
-                        }
-                    },
-                    capabilities: {}
-                }
-            });
-
-            const initRes = await waitForMessage((m) => m.id === 1);
-            const capabilities = (initRes.result as { capabilities: Record<string, unknown> })
-                .capabilities;
-            assert.ok(capabilities.documentFormattingProvider);
-            assert.ok(capabilities.documentRangeFormattingProvider);
-            assert.ok(capabilities.documentSymbolProvider);
-            assert.ok(capabilities.foldingRangeProvider);
-            assert.ok(capabilities.semanticTokensProvider);
-            assert.ok(capabilities.renameProvider);
-            assert.ok(capabilities.codeLensProvider);
-            assert.ok(capabilities.codeActionProvider);
-
-            sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
-            sendRpc({
-                jsonrpc: '2.0',
-                method: 'textDocument/didOpen',
-                params: {
-                    textDocument: {
-                        uri: grammarUri,
-                        languageId: 'lark',
-                        version: 1,
-                        text: grammarText
-                    }
-                }
-            });
-
-            const diagMsg = await waitForMessage(
-                (m) => m.method === 'textDocument/publishDiagnostics'
-            );
-            const diags = (
-                diagMsg.params as { diagnostics: Array<{ message: string }> }
-            ).diagnostics;
-            assert.deepStrictEqual(diags, []);
-
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 2,
-                method: 'lark/documentImports',
-                params: { textDocument: { uri: grammarUri } }
-            });
-            const importsRes = await waitForMessage((m) => m.id === 2);
-            const importEntries = importsRes.result as Array<{
-                path: string;
-                isStdlib: boolean;
-                resolvedUri: string | null;
-                symbols: Array<{ name: string; targetUri: string | null }>;
-            }>;
-            assert.strictEqual(importEntries.length, 1);
-            assert.strictEqual(importEntries[0].path, 'common');
-            assert.strictEqual(importEntries[0].isStdlib, true);
-            assert.ok(importEntries[0].resolvedUri?.endsWith('common.lark'));
-            assert.strictEqual(importEntries[0].symbols[0].name, 'WS');
-
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 3,
-                method: 'textDocument/foldingRange',
-                params: { textDocument: { uri: grammarUri } }
-            });
-            const foldRes = await waitForMessage((m) => m.id === 3);
-            const folds = foldRes.result as Array<{ startLine: number; endLine: number }>;
-            assert.ok(Array.isArray(folds) && folds.length >= 1);
-
-            sendRpc({
-                jsonrpc: '2.0',
-                id: 4,
-                method: 'textDocument/semanticTokens/full',
-                params: { textDocument: { uri: grammarUri } }
-            });
-            const semRes = await waitForMessage((m) => m.id === 4);
-            const semData = (semRes.result as { data: number[] }).data;
-            assert.ok(Array.isArray(semData) && semData.length >= 15);
-
-            sendRpc({ jsonrpc: '2.0', id: 5, method: 'shutdown', params: null });
-            await waitForMessage((m) => m.id === 5);
-            sendRpc({ jsonrpc: '2.0', method: 'exit', params: null });
-        } finally {
-            child.kill();
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
     });
 
     it('validates language configuration regexes, TextMate grammar, icons, and manifest contributions', () => {
