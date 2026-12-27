@@ -47,6 +47,34 @@ function applyTextEditsToString(source: string, edits: vscode.TextEdit[]): strin
     return output;
 }
 
+function setLarkConfig(key: string, value: unknown): Thenable<void> {
+    return vscode.workspace
+        .getConfiguration('lark')
+        .update(key, value, vscode.ConfigurationTarget.Global);
+}
+
+async function openLarkDocument(
+    filePath: string
+): Promise<{ doc: vscode.TextDocument; editor: vscode.TextEditor }> {
+    const doc = await vscode.workspace.openTextDocument(filePath);
+    const editor = await vscode.window.showTextDocument(doc);
+    return { doc, editor };
+}
+
+async function expectCodeLenses(
+    uri: vscode.Uri,
+    predicate: (lenses: vscode.CodeLens[] | undefined) => boolean
+): Promise<vscode.CodeLens[] | undefined> {
+    return await pollUntil(
+        () =>
+            vscode.commands.executeCommand<vscode.CodeLens[]>(
+                'vscode.executeCodeLensProvider',
+                uri
+            ),
+        predicate
+    );
+}
+
 suite('Lark Extension E2E Test Suite', () => {
     let tmpDir: string;
 
@@ -58,12 +86,8 @@ suite('Lark Extension E2E Test Suite', () => {
             'utf8'
         );
 
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('server.enabled', true, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('codeLens.references.enabled', true, vscode.ConfigurationTarget.Global);
+        await setLarkConfig('server.enabled', true);
+        await setLarkConfig('codeLens.references.enabled', true);
 
         const ext = vscode.extensions.getExtension('dynova.vscode-lark-parser');
         assert.ok(ext, 'Extension dynova.vscode-lark-parser must be discoverable');
@@ -74,27 +98,17 @@ suite('Lark Extension E2E Test Suite', () => {
 
     suiteTeardown(async () => {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('grammar.importPaths', undefined, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('codeLens.references.enabled', undefined, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('codeLens.improvements.enabled', undefined, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('analysis.parser', undefined, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('format.commentStyle', undefined, vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('format.alignColons', undefined, vscode.ConfigurationTarget.Global);
+        for (const key of [
+            'server.enabled',
+            'grammar.importPaths',
+            'codeLens.references.enabled',
+            'codeLens.improvements.enabled',
+            'analysis.parser',
+            'format.commentStyle',
+            'format.alignColons'
+        ]) {
+            await setLarkConfig(key, undefined);
+        }
         if (tmpDir && fs.existsSync(tmpDir)) {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
@@ -333,16 +347,11 @@ suite('Lark Extension E2E Test Suite', () => {
         ].join('\n');
         fs.writeFileSync(phase2Path, source, 'utf8');
 
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('analysis.parser', 'both', vscode.ConfigurationTarget.Global);
-        await vscode.workspace
-            .getConfiguration('lark')
-            .update('codeLens.improvements.enabled', true, vscode.ConfigurationTarget.Global);
+        await setLarkConfig('analysis.parser', 'both');
+        await setLarkConfig('codeLens.improvements.enabled', true);
 
         // 1. Diagnostics + Quick Fix for undefined NUMBER
-        const qfDoc = await vscode.workspace.openTextDocument(quickFixPath);
-        await vscode.window.showTextDocument(qfDoc);
+        const { doc: qfDoc } = await openLarkDocument(quickFixPath);
 
         const diags = await pollUntil(
             () => Promise.resolve(vscode.languages.getDiagnostics(qfDoc.uri)),
@@ -367,15 +376,10 @@ suite('Lark Extension E2E Test Suite', () => {
         );
 
         // 2. Improvement CodeLens (💡), dismiss/reset, and interactive refactorings on valid grammar
-        const doc = await vscode.workspace.openTextDocument(phase2Path);
-        const editor = await vscode.window.showTextDocument(doc);
+        const { doc, editor } = await openLarkDocument(phase2Path);
 
-        const lenses = await pollUntil(
-            () =>
-                vscode.commands.executeCommand<vscode.CodeLens[]>(
-                    'vscode.executeCodeLensProvider',
-                    doc.uri
-                ),
+        const lenses = await expectCodeLenses(
+            doc.uri,
             (res) =>
                 Array.isArray(res) &&
                 res.some((l) => l.command?.command === 'lark-parser.applyImprovement')
@@ -508,15 +512,10 @@ suite('Lark Extension E2E Test Suite', () => {
                 '// Settings fallback\nlong_rule: "a"\nx: "b"\n',
                 'utf8'
             );
-            await vscode.workspace
-                .getConfiguration('lark')
-                .update('format.commentStyle', '#', vscode.ConfigurationTarget.Global);
-            await vscode.workspace
-                .getConfiguration('lark')
-                .update('format.alignColons', 'none', vscode.ConfigurationTarget.Global);
+            await setLarkConfig('format.commentStyle', '#');
+            await setLarkConfig('format.alignColons', 'none');
 
-            const noTomlDoc = await vscode.workspace.openTextDocument(noTomlPath);
-            await vscode.window.showTextDocument(noTomlDoc);
+            const { doc: noTomlDoc } = await openLarkDocument(noTomlPath);
             const fbEdits = await pollUntil(
                 () =>
                     vscode.commands.executeCommand<vscode.TextEdit[]>(

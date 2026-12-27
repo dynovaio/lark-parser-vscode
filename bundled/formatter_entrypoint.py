@@ -85,6 +85,24 @@ def _normalize_format_settings(raw: Mapping[str, Any] | None) -> dict[str, Any]:
     return normalized
 
 
+def _load_fallback_config(formatter_config_cls: Any, fallback_config_json: str) -> Any:
+    if not fallback_config_json:
+        return formatter_config_cls()
+    try:
+        raw_fallback = json.loads(fallback_config_json)
+    except json.JSONDecodeError:
+        return formatter_config_cls()
+    if not isinstance(raw_fallback, dict):
+        return formatter_config_cls()
+    normalized = _normalize_format_settings(raw_fallback)
+    if not normalized:
+        return formatter_config_cls()
+    try:
+        return formatter_config_cls.from_dict(normalized)
+    except (TypeError, ValueError):
+        return formatter_config_cls()
+
+
 def _resolve_config(
     formatter_config_cls: Any,
     discovery_path: Path | None,
@@ -94,25 +112,8 @@ def _resolve_config(
 ) -> Any:
     if _has_project_formatter_config(discovery_path):
         config = formatter_config_cls.discover(discovery_path)
-    elif fallback_config_json:
-        try:
-            raw_fallback = json.loads(fallback_config_json)
-        except json.JSONDecodeError:
-            raw_fallback = None
-        normalized = (
-            _normalize_format_settings(raw_fallback)
-            if isinstance(raw_fallback, dict)
-            else {}
-        )
-        if normalized:
-            try:
-                config = formatter_config_cls.from_dict(normalized)
-            except (TypeError, ValueError):
-                config = formatter_config_cls()
-        else:
-            config = formatter_config_cls()
     else:
-        config = formatter_config_cls()
+        config = _load_fallback_config(formatter_config_cls, fallback_config_json)
 
     return config.with_lsp_options(
         tab_size=tab_size,

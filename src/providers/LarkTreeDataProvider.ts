@@ -28,6 +28,22 @@ export function buildThemedSvgIconPath(
     };
 }
 
+export function shouldCaptureActiveLarkDocument(
+    document: TextDocument,
+    clear: () => void
+): boolean {
+    const activeDocument = window.activeTextEditor?.document;
+    if (activeDocument && activeDocument.uri.toString() !== document.uri.toString()) {
+        return false;
+    }
+    const { id: languageId } = getLanguageInfo();
+    if (document.languageId !== languageId) {
+        clear();
+        return false;
+    }
+    return true;
+}
+
 export abstract class LarkTreeDataProvider<T extends TreeItem>
     implements TreeDataProvider<T>, Disposable
 {
@@ -85,14 +101,7 @@ export abstract class LarkTreeDataProvider<T extends TreeItem>
         commandTitle: string,
         createItem: (name: string, state: TreeItemCollapsibleState, command: Command) => T
     ): void {
-        const activeDocument = window.activeTextEditor?.document;
-        if (activeDocument && activeDocument.uri.toString() !== document.uri.toString()) {
-            return;
-        }
-
-        const { id: languageId } = getLanguageInfo();
-        if (document.languageId !== languageId) {
-            this.clear();
+        if (!shouldCaptureActiveLarkDocument(document, () => this.clear())) {
             return;
         }
 

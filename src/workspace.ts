@@ -39,6 +39,7 @@ export async function getWorkspaceRoot(): Promise<WorkspaceFolder> {
 export function isVirtualWorkspace(): boolean {
     const isVirtual =
         workspace.workspaceFolders &&
+        workspace.workspaceFolders.length > 0 &&
         workspace.workspaceFolders.every((f) => f.uri.scheme !== 'file');
     return !!isVirtual;
 }
