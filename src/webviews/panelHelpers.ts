@@ -225,15 +225,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 .alert-banner {
     padding: 8px 12px;
-    border-left: 3px solid var(--vscode-inputValidation-errorBorder, #dc2626);
-    background: var(--vscode-inputValidation-errorBackground, rgba(220, 38, 38, 0.1));
-    color: var(--vscode-foreground);
+    border-left: 3px solid #dc2626;
+    background: rgba(220, 38, 38, 0.16);
+    color: var(--vscode-editor-foreground, var(--vscode-foreground));
     font-size: 12px;
 }
 .warn-banner {
     padding: 6px 12px;
-    border-left: 3px solid var(--vscode-inputValidation-warningBorder, #d97706);
-    background: var(--vscode-inputValidation-warningBackground, rgba(217, 119, 6, 0.12));
+    border-left: 3px solid #d97706;
+    background: rgba(217, 119, 6, 0.16);
+    color: var(--vscode-editor-foreground, var(--vscode-foreground));
     font-size: 12px;
 }
 `;
