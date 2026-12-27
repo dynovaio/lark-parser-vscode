@@ -8,6 +8,8 @@
 
 [![Lark Language][badge:language]][lark:homepage]
 [![Visual Studio Code][badge:tool]][vscode:homepage]
+[![Codacy Grade Badge][codacy:grade]][codacy:dashboard]
+[![Codacy Coverage Badge][codacy:coverage]][codacy:dashboard]
 [![GitLab Pipeline Status][repository:pipeline]][repository:commits]
 
 # Lark for Visual Studio Code
@@ -27,16 +29,18 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
   - Terminal definitions (including template parameters and numeric priorities)
   - Directives (`%import` with relative multi-dot paths `..module`, `%ignore`, `%declare` for terminals and abstract rules, `%override`, `%extend`)
   - Both `//` and `#` comment styles, including comments between multiline `|` alternatives
-  - Case-insensitive strings (`"..."i`), regular expressions (`/.../[imslux]`), character ranges (`"a".."z"`), repetition bounds (`~ 1..3`), and backslash line continuations
-- **Language Server Protocol (LSP) Intelligence**:
-  - Real-time syntax and semantic diagnostics (undefined symbols, duplicate definitions, grammar validation)
-  - Context-aware autocompletion for rules, terminals, and directives
-  - Rich Markdown hover previews with formatted rule and terminal definitions
-  - Go to Definition, Find References, and Document Outline symbols
+  - Case-insensitive strings (`"..."i`), regular expressions (`/.../[imslux]` with dedicated flag scopes), character ranges (`"a".."z"`), repetition bounds (`~ 1..3`), and backslash line continuations
+- **Multi-File Language Server Protocol (LSP) Intelligence**:
+  - Cross-file `%import` resolution across standard Lark libraries (`common`, `unicode`, `python`, `lark`), relative modules (`.base`, `..shared`), and custom `lark.grammar.importPaths`
+  - Real-time syntax, semantic, and static linter diagnostics (with `// lark-lint: disable-next-line` inline suppression), context-aware autocompletion, and rich Markdown hover previews
+  - Quick Fixes and AST Refactorings (`Ctrl+.` / `Cmd+.`) including auto-imports, symbol stub generation, unused import/symbol cleanup, rule/terminal extraction, symbol inlining, and left-factoring
+  - Cross-file Go to Definition (`F12`), Find References (`Shift+F12`), and safe Rename Symbol (`F2`) across the entire workspace import graph
+  - Inline **CodeLens** reference counts (`N references` opening Peek References) and `%override` / `%extend` origin links
+  - Theme-agnostic **LSP Semantic Highlighting** (distinguishing template parameters `{x}`, tree aliases `-> node_name`, stdlib imports, and `%declare` abstract symbols) and **AST Folding Ranges** (including `#region` / `#endregion`)
 - **Dedicated Activity Bar Views**:
-  - **Rules** and **Terminals** tree views in the Lark sidebar for instant overview and one-click navigation across large grammars
+  - **Rules**, **Terminals**, and hierarchical **Imports** tree views in the Lark sidebar for instant overview and one-click navigation across local and imported grammars
 - **Dual-Mode CST Formatting**:
-  - Full-document (*Format Document*) and selection (*Format Selection*) formatting with comment preservation, colon alignment, and `%import` grouping/collapsing
+  - Full-document (*Format Document*) and selection (*Format Selection*) formatting with comment preservation, `// lark-fmt: off` / `// lark-fmt: on` suppression blocks, colon alignment, and `%import` grouping/collapsing
   - Automatic fallback to the bundled formatter whenever the Language Server is disabled (`lark.server.enabled: false`) or unavailable
   - Zero-config project discovery via `.lark-formatter.toml` or `[tool.lark.format]` in `pyproject.toml`
 
@@ -45,7 +49,7 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
 - **Visual Studio Code `1.93.0` or higher** (or any Open VSX compatible editor such as VSCodium, Cursor, or Windsurf)
 - **Python `3.11` or higher** available on your machine (via `lark.server.pythonPath`, the official VS Code Python extension, or system `PATH`)
 
-All required Python libraries (`lark-parser-language-server` `0.5.1` and `lark-parser-formatter` `0.2.1`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
+All required Python libraries (`lark-parser-language-server` `0.7.0` and `lark-parser-formatter` `0.4.0`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
 
 ## 📦 Installation
 
@@ -68,7 +72,9 @@ Extension settings in VS Code `settings.json`:
     "lark.server.enabled": true,
     "lark.server.pythonPath": "",
     "lark.server.arguments": [],
-    "lark.server.trace": "off"
+    "lark.server.trace": "off",
+    "lark.grammar.importPaths": [],
+    "lark.codeLens.references.enabled": true
 }
 ```
 
@@ -116,20 +122,24 @@ The Lark Parser community originally published syntax highlighting support in [L
 [repository:changelog]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/CHANGELOG.md
 [repository:contributing]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/CONTRIBUTING.md
 [repository:license]: https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/blob/develop/LICENSE
-[repository:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square
+[repository:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
 
 [docs:url]: https://softbutterfly.gitlab.io/open-source/lark-parser-vscode
 
 [vsm:extension]: https://marketplace.visualstudio.com/items?itemName=dynova.vscode-lark-parser
-[vsm:badge:version]: https://img.shields.io/visual-studio-marketplace/v/dynova.vscode-lark-parser?style=flat-square&label=VS%20Marketplace
-[vsm:badge:installs]: https://img.shields.io/visual-studio-marketplace/i/dynova.vscode-lark-parser?style=flat-square
+[vsm:badge:version]: https://vsmarketplacebadges.dev/version-short/dynova.vscode-lark-parser.svg?label=VS%20Marketplace
+[vsm:badge:installs]: https://vsmarketplacebadges.dev/installs-short/dynova.vscode-lark-parser.svg
 
 [openvsx:extension]: https://open-vsx.org/extension/dynova/vscode-lark-parser
-[openvsx:badge:version]: https://img.shields.io/open-vsx/v/dynova/vscode-lark-parser?style=flat-square&label=Open%20VSX
-[openvsx:badge:downloads]: https://img.shields.io/open-vsx/dt/dynova/vscode-lark-parser?style=flat-square
+[openvsx:badge:version]: https://img.shields.io/open-vsx/v/dynova/vscode-lark-parser?label=Open%20VSX
+[openvsx:badge:downloads]: https://img.shields.io/open-vsx/dt/dynova/vscode-lark-parser
 
-[badge:language]: https://img.shields.io/badge/Language-Lark-blue.svg?style=flat-square
-[badge:tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg?style=flat-square
+[codacy:grade]: https://app.codacy.com/project/badge/Grade/dbab850f30e948a389f05c0126fddfd3
+[codacy:coverage]: https://app.codacy.com/project/badge/Coverage/dbab850f30e948a389f05c0126fddfd3
+[codacy:dashboard]: https://app.codacy.com/gl/softbutterfly/lark-parser-vscode/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_grade
+
+[badge:language]: https://img.shields.io/badge/Language-Lark-blue.svg
+[badge:tool]: https://img.shields.io/badge/Tool-Visual%20Studio%20Code-blue.svg
 [lark:homepage]: https://github.com/lark-parser/lark
 [vscode:homepage]: https://code.visualstudio.com
 

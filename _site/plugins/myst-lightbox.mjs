@@ -5,11 +5,12 @@
 
 let pathMod;
 let fileURLToPathFn;
-if (typeof window === 'undefined') {
-  const nodePathSpec = 'node:path';
-  const nodeUrlSpec = 'node:url';
-  pathMod = await import(nodePathSpec);
-  ({ fileURLToPath: fileURLToPathFn } = await import(nodeUrlSpec));
+if (
+  typeof window === 'undefined' &&
+  typeof process?.getBuiltinModule === 'function'
+) {
+  pathMod = process.getBuiltinModule('node:path');
+  ({ fileURLToPath: fileURLToPathFn } = process.getBuiltinModule('node:url'));
 }
 
 const PLUGIN_PATH = fileURLToPathFn ? fileURLToPathFn(import.meta.url) : '';
@@ -249,7 +250,7 @@ function createButton(label, ariaLabel, onClick) {
   btn.textContent = label;
   btn.setAttribute('aria-label', ariaLabel);
   btn.title = ariaLabel;
-  if (onClick) btn.addEventListener('click', onClick);
+  if (onClick) {btn.addEventListener('click', onClick);}
   return btn;
 }
 
@@ -340,25 +341,13 @@ function cloneScopedSvg(svg, width, height) {
   return clone;
 }
 
-function ensureLightboxController() {
-  if (window.__mystLightboxController) {
-    return window.__mystLightboxController;
-  }
-
-  if (!document.getElementById(STYLE_ID)) {
-    const styleEl = document.createElement('style');
-    styleEl.id = STYLE_ID;
-    styleEl.textContent = LIGHTBOX_CSS;
-    document.head.appendChild(styleEl);
-  }
-
+function createLightboxDom(actions) {
   const dialog = document.createElement('dialog');
   dialog.id = DIALOG_ID;
   dialog.className = 'myst-lightbox-dialog';
   dialog.setAttribute('closedby', 'any');
   dialog.setAttribute('aria-labelledby', 'myst-lightbox-title');
 
-  // Toolbar
   const toolbar = document.createElement('div');
   toolbar.className = 'myst-lightbox-toolbar';
 
@@ -378,45 +367,32 @@ function ensureLightboxController() {
   const controls = document.createElement('div');
   controls.className = 'myst-lightbox-controls';
 
-  const state = {
-    items: [],
-    index: 0,
-    scale: 1,
-    fitScale: 1,
-    tx: 0,
-    ty: 0,
-    intrinsicWidth: 800,
-    intrinsicHeight: 600,
-    dragging: false,
-    dragStartX: 0,
-    dragStartY: 0,
-    dragOriginTx: 0,
-    dragOriginTy: 0,
-    pressedOutside: false,
-  };
-
   const prevBtn = createButton('←', 'Elemento anterior', () =>
-    navigate(-1),
+    actions.navigate(-1),
   );
   const nextBtn = createButton('→', 'Elemento siguiente', () =>
-    navigate(1),
+    actions.navigate(1),
   );
   const zoomOutBtn = createButton('−', 'Reducir zoom', () =>
-    zoomBy(1 / ZOOM_STEP),
+    actions.zoomBy(1 / ZOOM_STEP),
   );
   const zoomBadgeBtn = createButton('100%', 'Restablecer ajuste a ventana', () =>
-    fitToStage(),
+    actions.fitToStage(),
   );
   const zoomInBtn = createButton('+', 'Aumentar zoom', () =>
-    zoomBy(ZOOM_STEP),
+    actions.zoomBy(ZOOM_STEP),
   );
   const actualSizeBtn = createButton('1:1', 'Escala real 100%', () =>
-    setScale(1, 0, 0),
+    actions.setScale(1, 0, 0),
   );
-  const surfaceBtn = createButton('◐', 'Alternar contraste de fondo (claro/oscuro)', () => {
-    const next = dialog.dataset.surface === 'dark' ? 'light' : 'dark';
-    dialog.dataset.surface = next;
-  });
+  const surfaceBtn = createButton(
+    '◐',
+    'Alternar contraste de fondo (claro/oscuro)',
+    () => {
+      dialog.dataset.surface =
+        dialog.dataset.surface === 'dark' ? 'light' : 'dark';
+    },
+  );
 
   const closeForm = document.createElement('form');
   closeForm.method = 'dialog';
@@ -441,14 +417,12 @@ function ensureLightboxController() {
   );
   toolbar.append(headingGroup, controls);
 
-  // Stage
   const stage = document.createElement('div');
   stage.className = 'myst-lightbox-stage';
   const canvas = document.createElement('div');
   canvas.className = 'myst-lightbox-canvas';
   stage.appendChild(canvas);
 
-  // Footer
   const footer = document.createElement('div');
   footer.className = 'myst-lightbox-footer';
   const captionEl = document.createElement('div');
@@ -462,134 +436,41 @@ function ensureLightboxController() {
   dialog.append(toolbar, stage, footer);
   document.body.appendChild(dialog);
 
-  function applyTransform() {
-    canvas.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
-    zoomBadgeBtn.textContent = `${Math.round(state.scale * 100)}%`;
-  }
+  return {
+    dialog,
+    titleEl,
+    counterEl,
+    prevBtn,
+    nextBtn,
+    zoomBadgeBtn,
+    stage,
+    canvas,
+    captionEl,
+  };
+}
 
-  function setScale(nextScale, tx = state.tx, ty = state.ty) {
-    state.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, nextScale));
-    state.tx = tx;
-    state.ty = ty;
-    applyTransform();
-  }
-
-  function fitToStage() {
-    const rect = stage.getBoundingClientRect();
-    const availW = Math.max(rect.width - 40, 240);
-    const availH = Math.max(rect.height - 40, 180);
-    // Allow small vector/raster diagrams to scale up cleanly up to 2.2x to fill the modal.
-    const computed = Math.min(
-      availW / state.intrinsicWidth,
-      availH / state.intrinsicHeight,
-      2.2,
-    );
-    state.fitScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, computed));
-    setScale(state.fitScale, 0, 0);
-  }
-
-  function zoomBy(factor, clientX, clientY) {
-    const prevScale = state.scale;
-    const nextScale = Math.min(
-      MAX_SCALE,
-      Math.max(MIN_SCALE, prevScale * factor),
-    );
-    if (nextScale === prevScale) return;
-
-    if (typeof clientX === 'number' && typeof clientY === 'number') {
-      const rect = stage.getBoundingClientRect();
-      const cx = clientX - (rect.left + rect.width / 2);
-      const cy = clientY - (rect.top + rect.height / 2);
-      const ratio = nextScale / prevScale;
-      state.tx = cx - (cx - state.tx) * ratio;
-      state.ty = cy - (cy - state.ty) * ratio;
-    }
-    state.scale = nextScale;
-    applyTransform();
-  }
-
-  function renderCurrentItem() {
-    const node = state.items[state.index];
-    if (!node) return;
-
-    const { title, caption } = extractMeta(node);
-    titleEl.textContent = title;
-    captionEl.textContent = caption;
-    const total = state.items.length;
-    counterEl.textContent = total > 1 ? `(${state.index + 1} / ${total})` : '';
-    prevBtn.disabled = total <= 1;
-    nextBtn.disabled = total <= 1;
-
-    canvas.replaceChildren();
-
-    if (node.tagName.toLowerCase() === 'svg') {
-      const { width, height } = measureSvg(node);
-      state.intrinsicWidth = width;
-      state.intrinsicHeight = height;
-
-      const clone = cloneScopedSvg(node, width, height);
-      canvas.appendChild(clone);
-      fitToStage();
-    } else {
-      const img = document.createElement('img');
-      img.src = node.currentSrc || node.src;
-      img.alt = title;
-      const w = node.naturalWidth || node.width || 800;
-      const h = node.naturalHeight || node.height || 600;
-      state.intrinsicWidth = Math.max(w, IMG_MIN_DIMENSION);
-      state.intrinsicHeight = Math.max(h, IMG_MIN_DIMENSION);
-      img.style.width = `${state.intrinsicWidth}px`;
-      img.style.height = `${state.intrinsicHeight}px`;
-      img.addEventListener(
-        'load',
-        () => {
-          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-            state.intrinsicWidth = img.naturalWidth;
-            state.intrinsicHeight = img.naturalHeight;
-            img.style.width = `${img.naturalWidth}px`;
-            img.style.height = `${img.naturalHeight}px`;
-            fitToStage();
-          }
-        },
-        { once: true },
-      );
-      canvas.appendChild(img);
-      fitToStage();
-    }
-  }
-
-  function navigate(delta) {
-    const total = state.items.length;
-    if (total <= 1) return;
-    state.index = (state.index + delta + total) % total;
-    renderCurrentItem();
-  }
-
-  // Wheel zoom inside stage
+function bindStageInteractions(stage, state, actions) {
   stage.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-      zoomBy(factor, e.clientX, e.clientY);
+      actions.zoomBy(factor, e.clientX, e.clientY);
     },
     { passive: false },
   );
 
-  // Double-click toggle between fitScale and zoomed-in view
   stage.addEventListener('dblclick', (e) => {
     e.preventDefault();
-    const nearFit = Math.abs(state.scale - state.fitScale) < 0.08;
-    if (nearFit) {
-      zoomBy(2, e.clientX, e.clientY);
+    if (Math.abs(state.scale - state.fitScale) < 0.08) {
+      actions.zoomBy(2, e.clientX, e.clientY);
     } else {
-      fitToStage();
+      actions.fitToStage();
     }
   });
 
-  // Pointer drag-to-pan
   stage.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0) {return;}
     state.dragging = true;
     state.dragStartX = e.clientX;
     state.dragStartY = e.clientY;
@@ -600,14 +481,14 @@ function ensureLightboxController() {
   });
 
   stage.addEventListener('pointermove', (e) => {
-    if (!state.dragging) return;
+    if (!state.dragging) {return;}
     state.tx = state.dragOriginTx + (e.clientX - state.dragStartX);
     state.ty = state.dragOriginTy + (e.clientY - state.dragStartY);
-    applyTransform();
+    actions.applyTransform();
   });
 
   const endDrag = (e) => {
-    if (!state.dragging) return;
+    if (!state.dragging) {return;}
     state.dragging = false;
     delete stage.dataset.dragging;
     if (e && stage.hasPointerCapture?.(e.pointerId)) {
@@ -616,24 +497,25 @@ function ensureLightboxController() {
   };
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
+}
 
-  // Keyboard shortcuts while modal is open (Esc is handled natively by <dialog>)
+function bindDialogHandlers(dialog, canvas, state, actions) {
   dialog.addEventListener('keydown', (e) => {
     if (e.key === '+' || e.key === '=') {
       e.preventDefault();
-      zoomBy(ZOOM_STEP);
+      actions.zoomBy(ZOOM_STEP);
     } else if (e.key === '-' || e.key === '_') {
       e.preventDefault();
-      zoomBy(1 / ZOOM_STEP);
+      actions.zoomBy(1 / ZOOM_STEP);
     } else if (e.key === '0') {
       e.preventDefault();
-      fitToStage();
+      actions.fitToStage();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      navigate(-1);
+      actions.navigate(-1);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      navigate(1);
+      actions.navigate(1);
     }
   });
 
@@ -663,20 +545,156 @@ function ensureLightboxController() {
       state.pressedOutside = false;
     });
   }
+}
+
+function createLightboxImage(node, title, state, fitToStage) {
+  const img = document.createElement('img');
+  img.src = node.currentSrc || node.src;
+  img.alt = title;
+  const w = node.naturalWidth || node.width || 800;
+  const h = node.naturalHeight || node.height || 600;
+  state.intrinsicWidth = Math.max(w, IMG_MIN_DIMENSION);
+  state.intrinsicHeight = Math.max(h, IMG_MIN_DIMENSION);
+  img.style.width = `${state.intrinsicWidth}px`;
+  img.style.height = `${state.intrinsicHeight}px`;
+  img.addEventListener(
+    'load',
+    () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        state.intrinsicWidth = img.naturalWidth;
+        state.intrinsicHeight = img.naturalHeight;
+        img.style.width = `${img.naturalWidth}px`;
+        img.style.height = `${img.naturalHeight}px`;
+        fitToStage();
+      }
+    },
+    { once: true },
+  );
+  return img;
+}
+
+function ensureLightboxController() {
+  if (window.__mystLightboxController) {
+    return window.__mystLightboxController;
+  }
+
+  if (!document.getElementById(STYLE_ID)) {
+    const styleEl = document.createElement('style');
+    styleEl.id = STYLE_ID;
+    styleEl.textContent = LIGHTBOX_CSS;
+    document.head.appendChild(styleEl);
+  }
+
+  const state = {
+    items: [],
+    index: 0,
+    scale: 1,
+    fitScale: 1,
+    tx: 0,
+    ty: 0,
+    intrinsicWidth: 800,
+    intrinsicHeight: 600,
+    dragging: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragOriginTx: 0,
+    dragOriginTy: 0,
+    pressedOutside: false,
+  };
+
+  const actions = {};
+  const dom = createLightboxDom(actions);
+
+  actions.applyTransform = () => {
+    dom.canvas.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
+    dom.zoomBadgeBtn.textContent = `${Math.round(state.scale * 100)}%`;
+  };
+
+  actions.setScale = (nextScale, tx = state.tx, ty = state.ty) => {
+    state.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, nextScale));
+    state.tx = tx;
+    state.ty = ty;
+    actions.applyTransform();
+  };
+
+  actions.fitToStage = () => {
+    const rect = dom.stage.getBoundingClientRect();
+    const availW = Math.max(rect.width - 40, 240);
+    const availH = Math.max(rect.height - 40, 180);
+    const computed = Math.min(
+      availW / state.intrinsicWidth,
+      availH / state.intrinsicHeight,
+      2.2,
+    );
+    state.fitScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, computed));
+    actions.setScale(state.fitScale, 0, 0);
+  };
+
+  actions.zoomBy = (factor, clientX, clientY) => {
+    const prevScale = state.scale;
+    const nextScale = Math.min(
+      MAX_SCALE,
+      Math.max(MIN_SCALE, prevScale * factor),
+    );
+    if (nextScale === prevScale) {return;}
+
+    if (typeof clientX === 'number' && typeof clientY === 'number') {
+      const rect = dom.stage.getBoundingClientRect();
+      const cx = clientX - (rect.left + rect.width / 2);
+      const cy = clientY - (rect.top + rect.height / 2);
+      const ratio = nextScale / prevScale;
+      state.tx = cx - (cx - state.tx) * ratio;
+      state.ty = cy - (cy - state.ty) * ratio;
+    }
+    state.scale = nextScale;
+    actions.applyTransform();
+  };
+
+  const renderCurrentItem = () => {
+    const node = state.items[state.index];
+    if (!node) {return;}
+    const { title, caption } = extractMeta(node);
+    const total = state.items.length;
+    dom.titleEl.textContent = title;
+    dom.captionEl.textContent = caption;
+    dom.counterEl.textContent = total > 1 ? `(${state.index + 1} / ${total})` : '';
+    dom.prevBtn.disabled = total <= 1;
+    dom.nextBtn.disabled = total <= 1;
+
+    dom.canvas.replaceChildren();
+    if (node.tagName.toLowerCase() === 'svg') {
+      const { width, height } = measureSvg(node);
+      state.intrinsicWidth = width;
+      state.intrinsicHeight = height;
+      dom.canvas.appendChild(cloneScopedSvg(node, width, height));
+    } else {
+      dom.canvas.appendChild(
+        createLightboxImage(node, title, state, actions.fitToStage),
+      );
+    }
+    actions.fitToStage();
+  };
+
+  actions.navigate = (delta) => {
+    const total = state.items.length;
+    if (total <= 1) {return;}
+    state.index = (state.index + delta + total) % total;
+    renderCurrentItem();
+  };
+
+  bindStageInteractions(dom.stage, state, actions);
+  bindDialogHandlers(dom.dialog, dom.canvas, state, actions);
 
   const controller = {
     open(targetNode, allItems) {
       state.items = allItems.length > 0 ? allItems : [targetNode];
       const idx = state.items.indexOf(targetNode);
       state.index = idx >= 0 ? idx : 0;
-      dialog.dataset.surface = isPageDark() ? 'dark' : 'light';
-      if (!dialog.open) {
-        dialog.showModal();
+      dom.dialog.dataset.surface = isPageDark() ? 'dark' : 'light';
+      if (!dom.dialog.open) {
+        dom.dialog.showModal();
       }
-      // Measure & fit on next animation frame once top-layer layout is active
-      requestAnimationFrame(() => {
-        renderCurrentItem();
-      });
+      requestAnimationFrame(renderCurrentItem);
     },
   };
 
@@ -688,7 +706,7 @@ const EXCLUDED_CONTAINERS =
   'a[href], button, dialog, nav, header, footer, aside, .myst-outline, .myst-primary-sidebar, .myst-footer-links, .sb-image-header-wrapper, .no-lightbox, [data-no-lightbox]';
 
 function isEligibleImage(img) {
-  if (img.closest(EXCLUDED_CONTAINERS)) return false;
+  if (img.closest(EXCLUDED_CONTAINERS)) {return false;}
   const rect = img.getBoundingClientRect();
   const w = img.naturalWidth || rect.width;
   const h = img.naturalHeight || rect.height;
@@ -699,7 +717,7 @@ function isEligibleImage(img) {
 }
 
 function isEligibleSvg(svg) {
-  if (svg.closest(EXCLUDED_CONTAINERS)) return false;
+  if (svg.closest(EXCLUDED_CONTAINERS)) {return false;}
   const rect = svg.getBoundingClientRect();
   if (rect.width < SVG_MIN_DIMENSION && rect.height < SVG_MIN_DIMENSION) {
     return false;
@@ -721,7 +739,7 @@ async function render({ el }) {
       const tag = node.tagName.toLowerCase();
       const eligible =
         tag === 'img' ? isEligibleImage(node) : isEligibleSvg(node);
-      if (!eligible) return;
+      if (!eligible) {return;}
       if (!node.classList.contains(TARGET_CLASS)) {
         node.classList.add(TARGET_CLASS);
         node.setAttribute('tabindex', '0');
@@ -738,19 +756,19 @@ async function render({ el }) {
 
   const onClick = (event) => {
     const candidate = event.target.closest?.(`.${TARGET_CLASS}`);
-    if (!candidate || !scope.contains(candidate)) return;
+    if (!candidate || !scope.contains(candidate)) {return;}
     // Do not hijack clicks on interactive links inside a diagram if any exist
-    if (event.target.closest?.('a[href]')) return;
+    if (event.target.closest?.('a[href]')) {return;}
     event.preventDefault();
     const items = collectTargets();
     controller.open(candidate, items);
   };
 
   const onKeyDown = (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.key !== 'Enter' && event.key !== ' ') {return;}
     const active = event.target;
-    if (!active?.classList?.contains(TARGET_CLASS)) return;
-    if (!scope.contains(active)) return;
+    if (!active?.classList?.contains(TARGET_CLASS)) {return;}
+    if (!scope.contains(active)) {return;}
     event.preventDefault();
     const items = collectTargets();
     controller.open(active, items);
@@ -783,7 +801,7 @@ const injectLightboxWidgetTransform = {
       utils
         .selectAll('html', tree)
         .some((node) => /<(img|svg)\b/i.test(node.value || ''));
-    if (!hasVisuals) return;
+    if (!hasVisuals) {return;}
 
     const relEsm = pathMod
       .relative(pathMod.dirname(file.path), PLUGIN_PATH)

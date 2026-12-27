@@ -71,8 +71,9 @@ test:
     - pnpm run compile
     - xvfb-run -a pnpm run coverage
     - |
-      if [ "$CI_COMMIT_BRANCH" = "master" ] && [ -n "${CODACY_PROJECT_TOKEN:-}" ]; then
-        bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r coverage/cobertura-coverage.xml
+      if { [ "${CI_COMMIT_BRANCH:-}" = "master" ] || [ "${CI_COMMIT_BRANCH:-}" = "develop" ] || [ -n "${CI_COMMIT_TAG:-}" ] || [ "${CI_PIPELINE_SOURCE:-}" = "merge_request_event" ]; } && [ -n "${CODACY_PROJECT_TOKEN:-}" ]; then
+        CODACY_COMMIT_SHA="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-${CI_COMMIT_SHA}}"
+        bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r cobertura.xml --commit-uuid "${CODACY_COMMIT_SHA}"
       fi
     - |
       if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
@@ -86,12 +87,14 @@ test:
   artifacts:
     when: always
     paths:
-      - coverage/cobertura-coverage.xml
+      - cobertura.xml
+      - junit.xml
     reports:
+      junit: junit.xml
       dotenv: version.env
       coverage_report:
         coverage_format: cobertura
-        path: coverage/cobertura-coverage.xml
+        path: cobertura.xml
     expire_in: 1 week
   rules:
     - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
@@ -120,10 +123,13 @@ package:dev:
   script:
     - DEV_VERSION="${NEXT_VERSION}-dev.${CI_PIPELINE_IID}"
     - node scripts/set-version.mjs "${DEV_VERSION}"
+    - node scripts/set-branding.mjs prod
+    - node scripts/set-branding.mjs --verify=prod
     - pnpm run bundle:python
     - pnpm run package
     - mkdir -p dist-vsix
     - pnpm exec vsce package --no-dependencies --pre-release --gitlabBranch develop -o "dist-vsix/vscode-lark-parser-${DEV_VERSION}.vsix"
+    - node scripts/set-branding.mjs --verify-vsix="dist-vsix/vscode-lark-parser-${DEV_VERSION}.vsix" --channel=prod
     - echo "DEV_VERSION=${DEV_VERSION}" > dev-package.env
   artifacts:
     paths:
@@ -147,10 +153,13 @@ package:validate:
     - curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
     - *pnpm_setup
   script:
+    - node scripts/set-branding.mjs prod
+    - node scripts/set-branding.mjs --verify=prod
     - pnpm run bundle:python
     - pnpm run package
     - mkdir -p dist-vsix
     - pnpm exec vsce package --no-dependencies --gitlabBranch "${CI_COMMIT_REF_NAME}" -o "dist-vsix/vscode-lark-parser-validate.vsix"
+    - node scripts/set-branding.mjs --verify-vsix="dist-vsix/vscode-lark-parser-validate.vsix" --channel=prod
   rules:
     - if: $CI_COMMIT_BRANCH == "master" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
       when: never
@@ -175,10 +184,13 @@ package:tag:
         echo "Error: package.json version ($PKG_VERSION) does not match tag ($CI_COMMIT_TAG)."
         exit 1
       fi
+    - node scripts/set-branding.mjs prod
+    - node scripts/set-branding.mjs --verify=prod
     - pnpm run bundle:python
     - pnpm run package
     - mkdir -p dist-vsix
     - pnpm exec vsce package --no-dependencies --gitlabBranch "${CI_COMMIT_TAG}" -o "dist-vsix/vscode-lark-parser-${VERSION}.vsix"
+    - node scripts/set-branding.mjs --verify-vsix="dist-vsix/vscode-lark-parser-${VERSION}.vsix" --channel=prod
     - echo "VERSION=${VERSION}" > release.env
     - node scripts/extract-release-notes.mjs "${CI_COMMIT_TAG}"
   artifacts:
@@ -361,23 +373,58 @@ pages:
     - apt-get update && apt-get install -y --no-install-recommends rsync unzip curl git && rm -rf /var/lib/apt/lists/*
     - *pnpm_setup
   script:
-    - mkdir -p pages-backup public
+    - mkdir -p public
     - |
-      for REF in $(git --no-pager tag -l 'v*') master develop; do
-        if curl --silent --show-error --fail --location --output artifacts.zip "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${REF}/download?job=pages"; then
+      fetch_pages_artifact() {
+        local ref="$1"
+        rm -rf artifacts.zip extracted_artifacts
+        if curl --silent --fail --location --output artifacts.zip \
+          "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${ref}/download?job=pages" \
+          || curl --silent --fail --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --output artifacts.zip \
+          "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/jobs/artifacts/${ref}/download?job=pages"; then
           unzip -q artifacts.zip -d extracted_artifacts 2>/dev/null || true
-          if [ -d "extracted_artifacts/public" ]; then
-            rsync -a extracted_artifacts/public/ pages-backup/ >/dev/null || true
+          rm -f artifacts.zip
+          [ -d "extracted_artifacts/public" ]
+          return $?
+        fi
+        echo "No previous pages artifact for ${ref}, skipping."
+        return 1
+      }
+
+      SORTED_TAGS=$(git --no-pager tag -l 'v*' --sort=version:refname)
+      LATEST_TAG=$(printf '%s\n' "${SORTED_TAGS}" | tail -n 1)
+
+      if fetch_pages_artifact "develop"; then
+        for vdir in extracted_artifacts/public/v*; do
+          if [ -d "${vdir}" ]; then
+            vname=$(basename "${vdir}")
+            mkdir -p "public/${vname}"
+            rsync -a --delete "${vdir}/" "public/${vname}/" >/dev/null
           fi
-          rm -rf artifacts.zip extracted_artifacts
-        else
-          echo "No previous pages artifact for $REF, skipping."
+        done
+        if [ -n "${CI_COMMIT_TAG:-}" ] && [ -d "extracted_artifacts/public/dev" ]; then
+          mkdir -p "public/dev"
+          rsync -a --delete "extracted_artifacts/public/dev/" "public/dev/" >/dev/null
+        fi
+        rm -rf extracted_artifacts
+      fi
+
+      for TAG in ${SORTED_TAGS}; do
+        if [ "${TAG}" = "${CI_COMMIT_TAG:-}" ]; then
+          continue
+        fi
+        if fetch_pages_artifact "${TAG}"; then
+          if [ -d "extracted_artifacts/public/${TAG}" ]; then
+            mkdir -p "public/${TAG}"
+            rsync -a --delete "extracted_artifacts/public/${TAG}/" "public/${TAG}/" >/dev/null
+          fi
+          if [ "${TAG}" = "${LATEST_TAG}" ] && [ "${CI_COMMIT_TAG:-}" != "${LATEST_TAG}" ] && [ -d "extracted_artifacts/public/stable" ]; then
+            mkdir -p "public/stable"
+            rsync -a --delete "extracted_artifacts/public/stable/" "public/stable/" >/dev/null
+          fi
+          rm -rf extracted_artifacts
         fi
       done
-    - |
-      if [ "$(ls -A pages-backup)" ]; then
-        rsync -a --exclude='.git' pages-backup/ public/ >/dev/null || true
-      fi
     - cp _site/site.yml _site/site.yml.bak
     - |
       build_docs_target() {
@@ -392,11 +439,16 @@ pages:
         rsync -a --delete _build/html/ "public/${target_dir}/" >/dev/null
       }
 
-      if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
+      SORTED_TAGS=$(git --no-pager tag -l 'v*' --sort=version:refname)
+      LATEST_TAG=$(printf '%s\n' "${SORTED_TAGS}" | tail -n 1)
+
+      if [ "${CI_COMMIT_BRANCH:-}" = "develop" ]; then
         build_docs_target "dev" "dev"
       elif [ -n "${CI_COMMIT_TAG:-}" ]; then
         build_docs_target "${CI_COMMIT_TAG}" "${CI_COMMIT_TAG}"
-        build_docs_target "stable" "stable (${CI_COMMIT_TAG})"
+        if [ -z "${LATEST_TAG}" ] || [ "${CI_COMMIT_TAG}" = "${LATEST_TAG}" ]; then
+          build_docs_target "stable" "stable (${CI_COMMIT_TAG})"
+        fi
       fi
     - mv _site/site.yml.bak _site/site.yml
     - node scripts/generate-version-index.mjs --public-dir public --output public/versions.html --redirect-output public/index.html
@@ -404,6 +456,7 @@ pages:
   artifacts:
     paths:
       - public
+    expire_in: never
   rules:
     - if: $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_MESSAGE =~ /^(chore\(release\)|bump):/
       when: never

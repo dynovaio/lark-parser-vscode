@@ -1,13 +1,16 @@
 import * as vscode from 'vscode';
 import {
+    registerOpenImportedGrammarCommand,
     registerRestartCommand,
     registerRevealRangeCommand,
-    registerShowLogsCommand
+    registerShowLogsCommand,
+    registerShowReferencesCommand
 } from './commands';
 import { registerPopulateViewDisposable, registerSymbolViewsSyncDisposable } from './disposables';
 import { LarkClient } from './language-server';
 import { extensionLogger, extensionOutputChannel, extensionTraceOutputChannel } from './logger';
 import { LarkFallbackFormattingController } from './providers/LarkFallbackFormattingProvider';
+import { LarkImportNode, LarkImportProvider } from './providers/LarkImportProvider';
 import { LarkRule, LarkRuleProvider } from './providers/LarkRuleProvider';
 import { LarkTerminal, LarkTerminalProvider } from './providers/LarkTerminalProvider';
 import { PythonEnvironment, PythonExtension, PythonInterpreter } from './python';
@@ -41,6 +44,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         larkRuleProvider
     );
 
+    const larkImportProvider = new LarkImportProvider(context.extensionUri, initialDocument);
+    const populateImportViewDisposable = registerPopulateViewDisposable<LarkImportNode>(
+        'lark.imports',
+        larkImportProvider
+    );
+
     const client = new LarkClient(
         context,
         pythonEnvironment,
@@ -69,7 +78,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const symbolViewsSyncDisposable = registerSymbolViewsSyncDisposable(
         client,
         larkRuleProvider,
-        larkTerminalProvider
+        larkTerminalProvider,
+        larkImportProvider
     );
 
     let lifecycleChain: Promise<void> = Promise.resolve();
@@ -100,10 +110,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         reloadLanguageServer('manual restart command')
     );
     const revealRangeCommand = registerRevealRangeCommand(languageServerModule);
+    const showReferencesCommand = registerShowReferencesCommand(languageServerModule);
+    const openImportedGrammarCommand = registerOpenImportedGrammarCommand(languageServerModule);
 
     const configurationDisposable = vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('lark.server')) {
             void reloadLanguageServer('lark.server configuration changed');
+        } else if (event.affectsConfiguration('lark.grammar.importPaths')) {
+            setTimeout(() => {
+                void symbolViewsSyncDisposable.refresh();
+            }, 150);
         }
     });
 
@@ -113,12 +129,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         clientStateDisposable,
         larkTerminalProvider,
         larkRuleProvider,
+        larkImportProvider,
         populateTerminalViewDisposable,
         populateRuleViewDisposable,
+        populateImportViewDisposable,
         symbolViewsSyncDisposable,
         showLogsCommand,
         restartCommand,
         revealRangeCommand,
+        showReferencesCommand,
+        openImportedGrammarCommand,
         configurationDisposable
     );
 

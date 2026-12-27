@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 
 def _configure_sys_path(use_bundled: bool) -> None:
@@ -70,6 +72,91 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _make_edit_dict(
+    start_line: int,
+    start_char: int,
+    end_line: int,
+    end_char: int,
+    new_text: str,
+) -> dict[str, Any]:
+    return {
+        "range": {
+            "start": {"line": start_line, "character": start_char},
+            "end": {"line": end_line, "character": end_char},
+        },
+        "newText": new_text,
+    }
+
+
+def _compute_range_bounds_1b(args: argparse.Namespace) -> tuple[int, int]:
+    start_line_1b = max(1, args.start_line + 1)
+    if args.end_line > args.start_line and (args.end_character or 0) == 0:
+        end_line_1b = args.end_line
+    else:
+        end_line_1b = args.end_line + 1
+    return start_line_1b, max(start_line_1b, end_line_1b)
+
+
+def _format_range_edits(
+    args: argparse.Namespace,
+    normalized_source: str,
+    raw_lines: list[str],
+    has_crlf: bool,
+    config: Any,
+    compute_range_edit_fn: Callable[..., Any],
+) -> list[dict[str, Any]]:
+    start_1b, end_1b = _compute_range_bounds_1b(args)
+    edit = compute_range_edit_fn(normalized_source, start_1b, end_1b, config)
+    if edit is None:
+        return []
+
+    norm_lines = normalized_source.split("\n")
+    start_idx = edit.start_line - 1
+    if edit.end_line < len(norm_lines):
+        end_line_0b = edit.end_line
+        end_char_0b = 0
+        new_text = edit.new_text
+        original_slice = "".join(
+            f"{line}\n" for line in norm_lines[start_idx : edit.end_line]
+        )
+    else:
+        end_line_0b = len(raw_lines) - 1
+        end_char_0b = len(raw_lines[end_line_0b])
+        new_text = (
+            edit.new_text.rstrip("\n")
+            if not args.insert_final_newline
+            else edit.new_text
+        )
+        original_slice = "\n".join(norm_lines[start_idx:])
+
+    if new_text == original_slice and not has_crlf:
+        return []
+
+    return [_make_edit_dict(start_idx, 0, end_line_0b, end_char_0b, new_text)]
+
+
+def _format_full_edits(
+    args: argparse.Namespace,
+    normalized_source: str,
+    raw_lines: list[str],
+    has_crlf: bool,
+    config: Any,
+    format_text_fn: Callable[..., str],
+) -> list[dict[str, Any]]:
+    new_text = format_text_fn(normalized_source, config)
+    if not args.insert_final_newline:
+        new_text = new_text.rstrip("\n")
+    if new_text == normalized_source and not has_crlf:
+        return []
+
+    last_idx = len(raw_lines) - 1
+    return [_make_edit_dict(0, 0, last_idx, len(raw_lines[last_idx]), new_text)]
+
+
+def _write_json(payload: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(payload))
+
+
 def main() -> None:
     args = _parse_args()
     _configure_sys_path(use_bundled=args.use_bundled)
@@ -92,12 +179,12 @@ def main() -> None:
 
     raw_source = sys.stdin.buffer.read().decode("utf-8")
     if not raw_source:
-        sys.stdout.write(json.dumps({"ok": True, "edits": []}))
+        _write_json({"ok": True, "edits": []})
         return
 
     raw_lines = [line.rstrip("\r") for line in raw_source.split("\n")]
     normalized_source = raw_source.replace("\r\n", "\n")
-
+    has_crlf = "\r\n" in raw_source
     discovery_path = Path(args.source_path) if args.source_path else None
     config = FormatterConfig.discover(discovery_path).with_lsp_options(
         tab_size=args.tab_size,
@@ -105,79 +192,31 @@ def main() -> None:
     )
 
     try:
-        if args.start_line is not None and args.end_line is not None:
-            start_line_1b = max(1, args.start_line + 1)
-            if args.end_line > args.start_line and (args.end_character or 0) == 0:
-                end_line_1b = args.end_line
-            else:
-                end_line_1b = args.end_line + 1
-            end_line_1b = max(start_line_1b, end_line_1b)
-
-            edit = compute_range_edit(
+        is_range = args.start_line is not None and args.end_line is not None
+        edits = (
+            _format_range_edits(
+                args,
                 normalized_source,
-                start_line_1b,
-                end_line_1b,
+                raw_lines,
+                has_crlf,
                 config,
+                compute_range_edit,
             )
-            if edit is None:
-                sys.stdout.write(json.dumps({"ok": True, "edits": []}))
-                return
-
-            norm_lines = normalized_source.split("\n")
-            start_idx = edit.start_line - 1
-            if edit.end_line < len(norm_lines):
-                end_line_0b = edit.end_line
-                end_char_0b = 0
-                new_text = edit.new_text
-                original_slice = "".join(
-                    f"{line}\n" for line in norm_lines[start_idx : edit.end_line]
-                )
-            else:
-                end_line_0b = len(raw_lines) - 1
-                end_char_0b = len(raw_lines[end_line_0b])
-                new_text = (
-                    edit.new_text.rstrip("\n")
-                    if not args.insert_final_newline
-                    else edit.new_text
-                )
-                original_slice = "\n".join(norm_lines[start_idx:])
-
-            if new_text == original_slice and "\r\n" not in raw_source:
-                sys.stdout.write(json.dumps({"ok": True, "edits": []}))
-                return
-
-            edits = [
-                {
-                    "range": {
-                        "start": {"line": start_idx, "character": 0},
-                        "end": {"line": end_line_0b, "character": end_char_0b},
-                    },
-                    "newText": new_text,
-                }
-            ]
-        else:
-            new_text = format_text(normalized_source, config)
-            if not args.insert_final_newline:
-                new_text = new_text.rstrip("\n")
-            if new_text == normalized_source and "\r\n" not in raw_source:
-                sys.stdout.write(json.dumps({"ok": True, "edits": []}))
-                return
-
-            last_idx = len(raw_lines) - 1
-            edits = [
-                {
-                    "range": {
-                        "start": {"line": 0, "character": 0},
-                        "end": {"line": last_idx, "character": len(raw_lines[last_idx])},
-                    },
-                    "newText": new_text,
-                }
-            ]
+            if is_range
+            else _format_full_edits(
+                args,
+                normalized_source,
+                raw_lines,
+                has_crlf,
+                config,
+                format_text,
+            )
+        )
     except FormatterError as exc:
-        sys.stdout.write(json.dumps({"ok": False, "edits": [], "error": str(exc)}))
+        _write_json({"ok": False, "edits": [], "error": str(exc)})
         return
 
-    sys.stdout.write(json.dumps({"ok": True, "edits": edits}))
+    _write_json({"ok": True, "edits": edits})
 
 
 if __name__ == "__main__":

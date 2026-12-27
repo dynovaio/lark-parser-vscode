@@ -1,6 +1,6 @@
 {
     "name": "vscode-lark-parser",
-    "displayName": "Lark",
+    "displayName": "Lark (DEV)",
     "description": "Language support for Lark grammar files",
     "version": "0.5.0",
     "publisher": "dynova",
@@ -17,17 +17,17 @@
         "module": "lark-parser",
         "package": {
             "name": "lark-parser-language-server",
-            "version": "0.5.1"
+            "version": "0.7.0"
         },
         "formatterPackage": {
             "name": "lark-parser-formatter",
-            "version": "0.2.1"
+            "version": "0.4.0"
         }
     },
     "license": "Apache-2.0",
-    "icon": "images/_lark_extension_icon.png",
+    "icon": "images/_lark_extension_icon_dev.png",
     "galleryBanner": {
-        "color": "#f3f4f6",
+        "color": "#fef3c7",
         "theme": "light"
     },
     "repository": {
@@ -59,6 +59,7 @@
                 "extensions": [
                     ".lark"
                 ],
+                "firstLine": "^\\s*(?://|#) ?-\\*-\\s*(?:mode:\\s*)?lark\\s*-\\*-",
                 "icon": {
                     "light": "images/_lark_file_icon_dark.svg",
                     "dark": "images/_lark_file_icon_light.svg"
@@ -80,6 +81,54 @@
                 ],
                 "embeddedLanguages": {
                     "meta.embedded.block.lark": "lark"
+                }
+            }
+        ],
+        "semanticTokenScopes": [
+            {
+                "language": "lark",
+                "scopes": {
+                    "function": [
+                        "support.function.rule.lark"
+                    ],
+                    "function.defaultLibrary": [
+                        "support.function.builtin.lark"
+                    ],
+                    "function.abstract": [
+                        "entity.name.function.abstract.lark",
+                        "support.function.rule.lark"
+                    ],
+                    "class": [
+                        "support.class.terminal.lark"
+                    ],
+                    "class.defaultLibrary": [
+                        "support.constant.builtin.lark",
+                        "support.class.terminal.lark"
+                    ],
+                    "class.abstract": [
+                        "entity.name.type.abstract.lark",
+                        "support.class.terminal.lark"
+                    ],
+                    "parameter": [
+                        "variable.parameter.template.lark"
+                    ],
+                    "namespace": [
+                        "entity.name.namespace.lark",
+                        "constant.language.module.lark"
+                    ],
+                    "property": [
+                        "entity.name.tag.alias.lark",
+                        "entity.other.attribute-name.lark"
+                    ],
+                    "keyword": [
+                        "storage.type.directive.lark"
+                    ],
+                    "operator": [
+                        "keyword.operator.lark"
+                    ],
+                    "number": [
+                        "constant.numeric.lark"
+                    ]
                 }
             }
         ],
@@ -116,6 +165,21 @@
                     ],
                     "default": "off",
                     "description": "Trace communication between VS Code and the language server."
+                },
+                "lark.grammar.importPaths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [],
+                    "scope": "resource",
+                    "description": "Additional search directories for resolving non-relative %import grammar modules (resolved relative to the workspace root or as absolute paths)."
+                },
+                "lark.codeLens.references.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "window",
+                    "description": "Show inline CodeLens reference counts and override/extend origin links above rules and terminals."
                 }
             }
         },
@@ -151,30 +215,38 @@
                     "id": "lark.terminals",
                     "name": "Terminals",
                     "icon": "terminal"
+                },
+                {
+                    "id": "lark.imports",
+                    "name": "Imports",
+                    "icon": "package"
                 }
             ]
         }
     },
     "scripts": {
+        "branding:dev": "node scripts/set-branding.mjs dev",
+        "branding:prod": "node scripts/set-branding.mjs prod",
         "bundle:python": "node scripts/bundle-python.mjs",
         "compile": "pnpm run lint && node esbuild.mjs",
         "watch": "pnpm run --parallel \"/^watch:/\"",
         "watch:esbuild": "node esbuild.mjs --watch",
         "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
         "package": "pnpm run lint && node esbuild.mjs --production",
-        "vsix:package": "pnpm run bundle:python && pnpm run package && vsce package --no-dependencies",
+        "vsix:package": "node scripts/package-vsix.mjs",
+        "vsix:package:prerelease": "node scripts/package-vsix.mjs --pre-release",
         "compile-tests": "tsc -p . --outDir out",
         "watch-tests": "tsc -p . -w --outDir out",
         "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
         "check-types": "tsc --noEmit",
-        "lint": "eslint src",
+        "lint": "eslint src scripts _site/plugins esbuild.mjs eslint.config.mjs .vscode-test.mjs --max-warnings=0",
         "lint:docs": "markdownlint-cli2 \"README.md\" \"CONTRIBUTING.md\" \"CODE_OF_CONDUCT.md\" \"docs/**/*.md\"",
         "docs:build": "node scripts/run-myst.mjs build --html",
         "docs:start": "node scripts/run-myst.mjs start",
         "test:unit": "pnpm run compile-tests && node --test out/test/unit/*.test.js",
         "test:e2e": "vscode-test",
         "test": "pnpm run test:unit && pnpm run test:e2e",
-        "coverage": "pnpm run test:unit && vscode-test --coverage"
+        "coverage": "node scripts/run-coverage.mjs"
     },
     "devDependencies": {
         "@types/mocha": "^10.0.10",

@@ -2,8 +2,6 @@
     "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
     "name": "Lark",
     "comment": "VS Code TextMate Grammar for Lark grammar files",
-    "foldingStartMarker": "^[^:]+:.*$",
-    "foldingStopMarker": "^\\s+",
     "scopeName": "source.lark",
     "patterns": [
         { "include": "#comments" },
@@ -61,9 +59,10 @@
             "beginCaptures": {
                 "1": { "name": "punctuation.definition.string.begin.lark" }
             },
-            "end": "(/[imslux]*)",
+            "end": "(/)(?:([imslux]+))?",
             "endCaptures": {
-                "1": { "name": "punctuation.definition.string.end.lark" }
+                "1": { "name": "punctuation.definition.string.end.lark" },
+                "2": { "name": "storage.modifier.flag.lark" }
             },
             "patterns": [
                 {
@@ -225,8 +224,38 @@
                     }
                 },
                 {
+                    "name": "meta.import.relative.symbol.terminal.lark",
+                    "match": "\\s*(\\.+)(_?[A-Z][_A-Z0-9]*)(?:\\s*(->)\\s*(_?[A-Z][_A-Z0-9]*))?\\b",
+                    "captures": {
+                        "1": { "name": "punctuation.accessor.relative.lark" },
+                        "2": { "name": "support.class.terminal.lark" },
+                        "3": { "name": "keyword.operator.alias.lark" },
+                        "4": { "name": "support.class.terminal.lark" }
+                    }
+                },
+                {
+                    "name": "meta.import.relative.symbol.rule.lark",
+                    "match": "\\s*(\\.+)(_?[a-z][_a-z0-9]*)(?:\\s*(->)\\s*(_?[a-z][_a-z0-9]*))?\\b",
+                    "captures": {
+                        "1": { "name": "punctuation.accessor.relative.lark" },
+                        "2": { "name": "support.function.rule.lark" },
+                        "3": { "name": "keyword.operator.alias.lark" },
+                        "4": { "name": "support.function.rule.lark" }
+                    }
+                },
+                {
+                    "name": "meta.import.relative.alias.terminal.lark",
+                    "match": "\\s*(\\.+)([a-zA-Z_][a-zA-Z0-9_]*)\\s*(->)\\s*(_?[A-Z][_A-Z0-9]*)\\b",
+                    "captures": {
+                        "1": { "name": "punctuation.accessor.relative.lark" },
+                        "2": { "name": "constant.language.module.lark" },
+                        "3": { "name": "keyword.operator.alias.lark" },
+                        "4": { "name": "support.class.terminal.lark" }
+                    }
+                },
+                {
                     "name": "meta.import.relative.symbol.lark",
-                    "match": "\\s*(\\.+)([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*(->)\\s*(_?[a-zA-Z][_a-zA-Z0-9]*))?\\b",
+                    "match": "\\s*(\\.+)([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*(->)\\s*(_?[a-z][_a-z0-9]*))?\\b",
                     "captures": {
                         "1": { "name": "punctuation.accessor.relative.lark" },
                         "2": { "name": "constant.language.module.lark" },
