@@ -154,7 +154,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         } else if (
             event.affectsConfiguration('lark.grammar.importPaths') ||
             event.affectsConfiguration('lark.analysis') ||
-            event.affectsConfiguration('lark.codeLens.improvements.enabled')
+            event.affectsConfiguration('lark.codeLens.improvements.enabled') ||
+            event.affectsConfiguration('lark.format')
         ) {
             void client.syncServerConfiguration().then(() => {
                 setTimeout(() => {

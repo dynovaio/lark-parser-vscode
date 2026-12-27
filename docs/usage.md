@@ -21,7 +21,7 @@ code --install-extension dynova.vscode-lark-parser
 Search for **`dynova.vscode-lark-parser`** in your editor's Extensions view, or download the `.vsix` package from [Open VSX](https://open-vsx.org/extension/dynova/vscode-lark-parser) or the [GitLab Releases page](https://gitlab.com/softbutterfly/open-source/lark-parser-vscode/-/releases) and install it via:
 
 ```bash
-codium --install-extension vscode-lark-parser-0.6.0.vsix
+codium --install-extension vscode-lark-parser-0.7.0.vsix
 ```
 
 ## Editing, Navigating & Refactoring Grammars

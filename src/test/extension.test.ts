@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { cloneEditWithConfirmation } from '../refactoring';
 
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -415,6 +416,22 @@ suite('Lark Extension E2E Test Suite', () => {
         assert.strictEqual(extractFileOk, true);
         assert.ok(doc.getText().includes('%import .phase2_extracted'));
         await doc.save();
+
+        // Verify preview cloning preserves CreateFile alongside text replacements
+        const previewTarget = vscode.Uri.file(path.join(tmpDir, 'preview_new.lark'));
+        const sourceEdit = new vscode.WorkspaceEdit();
+        sourceEdit.replace(
+            previewTarget,
+            new vscode.Range(new vscode.Position(0, 0), new vscode.Position(0, 0)),
+            'new_rule: "x"\n'
+        );
+        const clonedPreview = cloneEditWithConfirmation(
+            sourceEdit,
+            'Extract rules to preview_new.lark',
+            previewTarget
+        );
+        assert.strictEqual(clonedPreview.entries().length, 1);
+        assert.strictEqual(clonedPreview.has(previewTarget), true);
 
         // Restore analysis.parser default for subsequent tests
         await vscode.workspace

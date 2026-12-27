@@ -54,15 +54,20 @@ function getActiveLarkEditor(): vscode.TextEditor | undefined {
     return editor;
 }
 
-function cloneEditWithConfirmation(
+export function cloneEditWithConfirmation(
     source: vscode.WorkspaceEdit,
-    label: string
+    label: string,
+    createFileUri?: vscode.Uri
 ): vscode.WorkspaceEdit {
     const annotated = new vscode.WorkspaceEdit();
     const metadata: vscode.WorkspaceEditEntryMetadata = {
         needsConfirmation: true,
         label
     };
+
+    if (createFileUri) {
+        annotated.createFile(createFileUri, { ignoreIfExists: true }, metadata);
+    }
 
     for (const [uri, edits] of source.entries()) {
         for (const edit of edits) {
@@ -75,10 +80,10 @@ function cloneEditWithConfirmation(
 
 export async function applyRefactoringEdit(
     edit: vscode.WorkspaceEdit,
-    options: { preview: boolean; label: string }
+    options: { preview: boolean; label: string; createFileUri?: vscode.Uri }
 ): Promise<boolean> {
     const targetEdit = options.preview
-        ? cloneEditWithConfirmation(edit, options.label)
+        ? cloneEditWithConfirmation(edit, options.label, options.createFileUri)
         : edit;
     return await vscode.workspace.applyEdit(targetEdit, { isRefactoring: true });
 }
@@ -227,7 +232,8 @@ async function runExtractToFileCommand(
 
     const applied = await applyRefactoringEdit(edit, {
         preview: overrideOptions?.preview ?? false,
-        label: `Extract rules to ${path.basename(targetUri.fsPath)}`
+        label: `Extract rules to ${path.basename(targetUri.fsPath)}`,
+        createFileUri: targetUri
     });
     if (applied) {
         await onRefresh();
