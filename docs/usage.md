@@ -74,6 +74,11 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type **`Lark`** to
 | **Lark: Extract Rules to Imported Grammar File...** | `lark-parser.extractToFile` | Moves selected rules or terminals into a new `.lark` file and inserts the corresponding `%import` directive. |
 | **Lark: Convert Rule to Parameterized Template...** | `lark-parser.convertToTemplate` | Converts a repeated rule pattern into a reusable parameterized Lark template. |
 | **Lark: Reset Dismissed Improvements** | `lark-parser.resetDismissedImprovements` | Restores all dismissed improvement suggestions for the active grammar file. |
+| **Lark: Show Railroad Diagram for Rule** | `lark-parser.showRailroadRule` | Opens the Railroad Diagram panel focused on the rule or terminal under the cursor. |
+| **Lark: Show Railroad Diagram for All Rules** | `lark-parser.showRailroadAll` | Opens the Railroad Diagram panel showing all rules with live search filtering and export actions. |
+| **Lark: Show Rule Dependency Graph** | `lark-parser.showDependencyGraph` | Opens the interactive rule and module dependency graph with recursive cycle and reachability inspection. |
+| **Lark: Show LALR(1) State & Conflict Graph** | `lark-parser.showLalrGraph` | Opens the LALR(1) automaton state graph with item sets and shift/reduce or reduce/reduce conflict inspection. |
+| **Lark: Open Live Playground** | `lark-parser.openPlayground` | Launches the interactive Live Playground with parse tree SVG, token stream, `_ambig` branch selector, and saved test cases (`.vscode/lark-tests/<grammar>.json`). |
 
 ## Virtual & Remote Workspaces
 

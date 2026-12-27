@@ -49,6 +49,19 @@ The extension adds a dedicated **Lark** icon to the VS Code Activity Bar contain
 
 All four views stay synchronized automatically on startup, tab switches, configuration changes (`lark.grammar.importPaths`, `lark.analysis.*`, `lark.codeLens.improvements.enabled`), and live edits (aligned to `lark.analysis.modelDebounce`), and clear cleanly when switching away from `.lark` files.
 
+## Visual Diagrams & Live Playground
+
+- **Railroad (Syntax) Diagrams**: Render single-rule diagrams that automatically follow the cursor (with a *Pin rule* toggle) or full-grammar diagrams with live search filtering, toggles for terminals, parameterized template expansion, and imported symbols, inline expansion of nonterminal references, `Ctrl`/`Cmd`+click navigation to rule definitions, optional custom CSS (`lark.railroad.customCss`), and **SVG** / standalone **HTML** export.
+- **Grammar Dependency & LALR(1) State Graphs**:
+  - **Dependencies**: Directed rule and module dependency graph highlighting strongly connected recursive cycles (Tarjan SCCs) and unreachable symbols.
+  - **LALR(1) States**: Interactive automaton graph displaying kernel/closure items (`•`), reductions, shift/reduce and reduce/reduce conflicts, rule filtering, and truncation notices controlled by `lark.graphs.maxLalrStates`.
+  - Drag-and-drop node positioning persisted per grammar in `workspaceState` (with **Reset Layout**), zoom/pan controls, double-click jump to definition, and **SVG** / **Graphviz DOT** export.
+- **Lark Live Playground & Parse Tree Inspector**:
+  - Launch directly from the inline **`▶ Test Rule`** CodeLens (`lark.codeLens.playground.enabled`), editor title bar, editor context menu, or the **Rules** Activity Bar view.
+  - Parse sample input against your live in-memory `.lark` buffer with configurable `startRule`, `parser` (`earley` / `lalr`), `lexer`, `ambiguity` (`resolve` / `explicit`), `keep_all_tokens`, and `maybe_placeholders`.
+  - Inspect parse errors with line/column locations and expected token chips, browse the **Parse Tree (SVG)** (compact/cluster layouts, vertical/horizontal orientations, collapsible subtrees, interactive **`_ambig`** branch switcher and compare-all mode), **Token Stream** table, and **Pretty Text** output.
+  - Click any parse tree node or token row to highlight its offset range in the input and reveal its grammar definition. Save, delete, and batch-run test cases stored in `.vscode/lark-tests/<grammar>.json`. Export parse trees to **SVG**, **JSON**, or **Graphviz DOT**.
+
 ## Dual-Mode CST Formatting
 
 Formatting is powered by **`lark-parser-formatter` (`v0.4.0`)**, a Concrete Syntax Tree formatter that preserves comments and guarantees semantic equivalence.
