@@ -15,6 +15,7 @@ import {
 } from 'vscode';
 import { ISerializedRange, toVsCodeUri } from '../commands';
 import { getLanguageInfo, getLanguageServerInfo } from '../settings';
+import { buildThemedSvgIconPath } from './LarkTreeDataProvider';
 
 export interface ILarkImportedSymbolPayload {
     name: string;
@@ -49,18 +50,11 @@ export class LarkImportSymbolItem extends TreeItem {
         super(displayLabel, TreeItemCollapsibleState.None);
 
         const isRule = symbolPayload.kind === 'rule';
-        this.iconPath = {
-            light: Uri.joinPath(
-                extensionUri,
-                'images',
-                isRule ? '_lark_view_rule_dark.svg' : '_lark_view_terminal_dark.svg'
-            ),
-            dark: Uri.joinPath(
-                extensionUri,
-                'images',
-                isRule ? '_lark_view_rule_light.svg' : '_lark_view_terminal_light.svg'
-            )
-        };
+        this.iconPath = buildThemedSvgIconPath(
+            extensionUri,
+            isRule ? '_lark_view_rule_dark.svg' : '_lark_view_terminal_dark.svg',
+            isRule ? '_lark_view_rule_light.svg' : '_lark_view_terminal_light.svg'
+        );
         this.description = symbolPayload.kind;
         this.tooltip = symbolPayload.targetUri
             ? `${displayLabel} (${symbolPayload.kind})`
@@ -90,10 +84,11 @@ export class LarkImportModuleItem extends TreeItem {
                 : TreeItemCollapsibleState.None
         );
 
-        this.iconPath = {
-            light: Uri.joinPath(extensionUri, 'images', '_lark_view_import_dark.svg'),
-            dark: Uri.joinPath(extensionUri, 'images', '_lark_view_import_light.svg')
-        };
+        this.iconPath = buildThemedSvgIconPath(
+            extensionUri,
+            '_lark_view_import_dark.svg',
+            '_lark_view_import_light.svg'
+        );
 
         if (options.isStdlib) {
             this.description = 'stdlib';

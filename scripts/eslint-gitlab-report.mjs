@@ -14,7 +14,14 @@ const outputFile =
         : path.join(ROOT_DIR, 'gl-code-quality-report.json');
 
 const eslint = new ESLint({ cwd: ROOT_DIR });
-const results = await eslint.lintFiles(['src']);
+const results = await eslint.lintFiles([
+    'src',
+    'scripts',
+    '_site/plugins',
+    'esbuild.mjs',
+    'eslint.config.mjs',
+    '.vscode-test.mjs'
+]);
 
 const report = [];
 for (const fileResult of results) {

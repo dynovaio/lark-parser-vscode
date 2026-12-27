@@ -15,7 +15,7 @@ const dedupLeadingH1Transform = {
   stage: 'document',
   plugin: () => (tree) => {
     const removeFirstH1 = (parent) => {
-      if (!parent || !Array.isArray(parent.children)) return false;
+      if (!parent || !Array.isArray(parent.children)) {return false;}
       for (let i = 0; i < parent.children.length; i += 1) {
         const child = parent.children[i];
         if (child.type === 'heading') {
