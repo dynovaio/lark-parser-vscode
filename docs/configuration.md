@@ -13,10 +13,16 @@ Configure these options in your User, Remote, or Workspace `settings.json`:
 | `lark.server.arguments` | `string[]` | `[]` | `machine-overridable` | Extra CLI flags passed to `lark-parser-language-server` (for example `["--log-level", "DEBUG"]`). |
 | `lark.server.trace` | `"off" \| "messages" \| "verbose"` | `"off"` | `window` | Trace JSON-RPC traffic between VS Code and the Language Server in the *Lark Parser Extension Trace* output channel. |
 | `lark.grammar.importPaths` | `string[]` | `[]` | `resource` | Additional search directories for resolving non-relative `%import` grammar modules (resolved relative to the workspace root or as absolute paths). |
+| `lark.analysis.parser` | `"earley" \| "lalr" \| "both"` | `"earley"` | `resource` | Parser engine used for grammar validation and conflict diagnostics (`"earley"`, strict `"lalr"`, or dual `"both"`). |
+| `lark.analysis.startRules` | `string[]` | `["start"]` | `resource` | Entry-point rule names used for reachability linting and LALR(1) validation. |
+| `lark.analysis.diagnosticsDebounce` | `integer` | `100` | `window` | Debounce delay (ms) before Phase 1 fast diagnostics run after edits. |
+| `lark.analysis.modelDebounce` | `integer` | `300` | `window` | Debounce delay (ms) before Phase 2 linting, improvements, and symbol-model updates run after edits. |
 | `lark.codeLens.references.enabled` | `boolean` | `true` | `window` | Show inline CodeLens reference counts (`N references`) and `%override` / `%extend` origin links above rules and terminals. |
+| `lark.codeLens.improvements.enabled` | `boolean` | `true` | `window` | Show inline lightbulb `💡` CodeLens suggestions for grammar improvements above rules and literals. |
+| `lark.format.*` | *various* | *see below* | `resource` | Optional fallback formatter settings used **only** when neither `.lark-formatter.toml` nor `[tool.lark.format]` in `pyproject.toml` is found in the file's directory hierarchy. |
 
 - Changing any `lark.server.*` setting—or switching the active interpreter in the official Python extension (`ms-python.python`)—automatically reloads the server without restarting VS Code.
-- Changing `lark.grammar.importPaths` or `lark.codeLens.references.enabled` updates the running Language Server dynamically via `workspace/didChangeConfiguration` and refreshes diagnostics, CodeLens, and the **Imports** sidebar view in place.
+- Changing `lark.grammar.importPaths`, `lark.analysis.*`, or `lark.codeLens.*` updates the running Language Server dynamically via `workspace/didChangeConfiguration` and refreshes diagnostics, CodeLens, and the **Imports** / **Improvements** sidebar views in place.
 
 ## Python `3.11+` & Package Resolution Order
 
@@ -30,7 +36,7 @@ flowchart TD
     Step3 -- "Yes & >= 3.11" --> Found
     Step3 -- "None >= 3.11" --> Err["Log error in Lark Output Channel"]
 
-    Found --> PkgCheck{"Are lark-parser-language-server >= 0.7.0\nand lark-parser-formatter >= 0.4.0\ninstalled in that environment?"}
+    Found --> PkgCheck{"Are lark-parser-language-server >= 0.8.0\nand lark-parser-formatter >= 0.4.0\ninstalled in that environment?"}
     PkgCheck -- "Yes" --> UseEnv["Run packages from User Python Environment"]
     PkgCheck -- "No" --> UseBundled["Run pre-bundled wheels from bundled/libs\n(Offline, zero pip install)"]
 ```
@@ -40,12 +46,12 @@ flowchart TD
    - **VS Code Python Extension (`ms-python.python`)**: Queries the active workspace interpreter (activating the Python extension on demand if installed).
    - **System `PATH`**: Probes `python3` and `python`.
 2. **Library resolution**:
-   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.7.0`) and `lark-parser-formatter` (`>= 0.4.0`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
+   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.8.0`) and `lark-parser-formatter` (`>= 0.4.0`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
    - Otherwise, the extension transparently executes the pure-Python wheels pre-bundled inside `bundled/libs`—requiring zero network access and zero `pip` installation.
 
-## Formatter Configuration (`.lark-formatter.toml` & `pyproject.toml`)
+## Formatter Configuration (`.lark-formatter.toml`, `pyproject.toml` & `lark.format.*` Fallback)
 
-Formatting options are intentionally **not** duplicated in VS Code's `settings.json`. Instead, both the Language Server and the fallback formatter use `FormatterConfig.discover()` from `lark-parser-formatter`, guaranteeing identical formatting across VS Code, the `lark-format` CLI, and CI pipelines.
+Both the Language Server and the offline fallback formatter resolve formatting configuration with the same strict precedence order, keeping VS Code, the `lark-format` CLI, and CI pipelines aligned:
 
 ### Configuration Discovery Precedence
 
@@ -53,8 +59,9 @@ Starting from the directory of the `.lark` file being formatted (or the workspac
 
 1. **`.lark-formatter.toml`**
 2. **`[tool.lark.format]`** inside **`pyproject.toml`**
+3. **VS Code fallback settings (`lark.format.*`)** — applied **only** when neither project TOML file exists
 
-Standard VS Code editor indentation settings (`editor.tabSize`, `editor.insertSpaces`, and `files.insertFinalNewline`) are automatically applied on top of the discovered TOML configuration.
+Standard VS Code editor indentation settings (`editor.tabSize`, `editor.insertSpaces`, and `files.insertFinalNewline`) are automatically applied on top of the resolved configuration.
 
 ### Inline Formatting Suppression Directives
 

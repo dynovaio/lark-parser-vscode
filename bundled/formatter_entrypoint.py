@@ -6,9 +6,119 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Callable
+import tomllib
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
+
+_FORMAT_KEY_MAP: dict[str, str] = {
+    "alignColons": "align_colons",
+    "indentWidth": "indent_width",
+    "useTab": "use_tab",
+    "tabWidth": "tab_width",
+    "maxEmptyLinesToKeep": "max_empty_lines_to_keep",
+    "minEmptyLines": "min_empty_lines",
+    "columnLimit": "column_limit",
+    "groupedAlignments": "grouped_alignments",
+    "commentStyle": "comment_style",
+    "alignLabels": "align_labels",
+    "alignFirstTokens": "align_first_tokens",
+    "alignPipesWithColon": "align_pipes_with_colon",
+    "allowShortRulesOnASingleLine": "allow_short_rules_on_a_single_line",
+    "singleLineOverrulesHangingColon": "single_line_overrules_hanging_colon",
+    "allowShortBlocksOnASingleLine": "allow_short_blocks_on_a_single_line",
+    "alignTrailingComments": "align_trailing_comments",
+    "liftInlineComments": "lift_inline_comments",
+    "groupImports": "group_imports",
+    "collapseImports": "collapse_imports",
+    "groupIgnores": "group_ignores",
+    "wrapLongLines": "wrap_long_lines",
+    "reflowComments": "reflow_comments",
+}
+_VALID_SNAKE_KEYS: frozenset[str] = frozenset(_FORMAT_KEY_MAP.values())
+
+
+def _has_pyproject_format_table(pyproject_path: Path) -> bool:
+    """Return True if ``pyproject.toml`` defines ``[tool.lark.format]``."""
+    try:
+        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+    tool = data.get("tool")
+    if not isinstance(tool, dict):
+        return False
+    lark_tbl = tool.get("lark")
+    if not isinstance(lark_tbl, dict):
+        return False
+    return isinstance(lark_tbl.get("format"), dict)
+
+
+def _has_project_formatter_config(start_path: Path | None) -> bool:
+    """Return True if ``start_path`` or any ancestor has project formatter config."""
+    if start_path is None:
+        return False
+
+    current = start_path.resolve()
+    if current.is_file() or not current.exists():
+        current = current.parent
+
+    for directory in (current, *current.parents):
+        if (directory / ".lark-formatter.toml").is_file():
+            return True
+        pyproject = directory / "pyproject.toml"
+        if pyproject.is_file() and _has_pyproject_format_table(pyproject):
+            return True
+    return False
+
+
+def _normalize_format_settings(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Convert camelCase or snake_case ``lark.format`` settings for ``FormatterConfig``."""
+    if not raw:
+        return {}
+    normalized: dict[str, Any] = {}
+    for key, value in raw.items():
+        if value is None:
+            continue
+        target_key = _FORMAT_KEY_MAP.get(key, key)
+        if target_key in _VALID_SNAKE_KEYS:
+            normalized[target_key] = value
+    return normalized
+
+
+def _load_fallback_config(formatter_config_cls: Any, fallback_config_json: str) -> Any:
+    if not fallback_config_json:
+        return formatter_config_cls()
+    try:
+        raw_fallback = json.loads(fallback_config_json)
+    except json.JSONDecodeError:
+        return formatter_config_cls()
+    if not isinstance(raw_fallback, dict):
+        return formatter_config_cls()
+    normalized = _normalize_format_settings(raw_fallback)
+    if not normalized:
+        return formatter_config_cls()
+    try:
+        return formatter_config_cls.from_dict(normalized)
+    except (TypeError, ValueError):
+        return formatter_config_cls()
+
+
+def _resolve_config(
+    formatter_config_cls: Any,
+    discovery_path: Path | None,
+    fallback_config_json: str,
+    tab_size: int,
+    insert_spaces: bool,
+) -> Any:
+    if _has_project_formatter_config(discovery_path):
+        config = formatter_config_cls.discover(discovery_path)
+    else:
+        config = _load_fallback_config(formatter_config_cls, fallback_config_json)
+
+    return config.with_lsp_options(
+        tab_size=tab_size,
+        insert_spaces=insert_spaces,
+    )
 
 
 def _configure_sys_path(use_bundled: bool) -> None:
@@ -68,6 +178,12 @@ def _parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="0-based range end character",
+    )
+    parser.add_argument(
+        "--fallback-config-json",
+        type=str,
+        default="",
+        help="JSON-encoded lark.format.* fallback settings used only when no TOML config exists",
     )
     return parser.parse_args()
 
@@ -186,9 +302,12 @@ def main() -> None:
     normalized_source = raw_source.replace("\r\n", "\n")
     has_crlf = "\r\n" in raw_source
     discovery_path = Path(args.source_path) if args.source_path else None
-    config = FormatterConfig.discover(discovery_path).with_lsp_options(
-        tab_size=args.tab_size,
-        insert_spaces=args.insert_spaces,
+    config = _resolve_config(
+        FormatterConfig,
+        discovery_path,
+        args.fallback_config_json,
+        args.tab_size,
+        args.insert_spaces,
     )
 
     try:

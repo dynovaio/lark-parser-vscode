@@ -25,28 +25,29 @@ The extension pairs a comprehensive TextMate grammar (`source.lark`) with LSP Se
 
 ## Multi-File Language Server Intelligence (LSP)
 
-Powered by **`lark-parser-language-server` (`v0.7.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
+Powered by **`lark-parser-language-server` (`v0.8.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
 
-- **Diagnostics & Static Linting**: Immediate reporting of EBNF syntax errors, undefined rule or terminal references, duplicate definitions, unresolved `%import` targets, unused imports or template parameters, unreachable symbols, regex collisions/shadowing, and Lark grammar compilation errors (with `// lark-lint: disable-next-line` inline suppression)—automatically re-validating dependent open files when an imported `.lark` grammar changes.
+- **Diagnostics, LALR(1) Validation & Static Linting**: Two-phase analysis separating fast syntax/semantic diagnostics (`lark.analysis.diagnosticsDebounce`, default `100 ms`) from static linting and improvement discovery (`lark.analysis.modelDebounce`, default `300 ms`). Supports `"earley"` (default), `"lalr"`, and `"both"` modes via `lark.analysis.parser` and custom entry points via `lark.analysis.startRules`, reporting undefined rule or terminal references, duplicate definitions, unresolved `%import` targets, unused imports or template parameters, unreachable symbols, regex collisions/shadowing, and LALR(1) shift/reduce or reduce/reduce conflicts (with `// lark-lint: disable-next-line` inline suppression). Dependent open files automatically re-validate when an imported `.lark` grammar changes.
 - **Contextual Autocompletion**: Suggests stdlib and workspace module paths after `%import`, available exported symbols inside `%import common (...)` or after `common.`, local template parameters inside `rule{x, y}:`, rules, terminals, and directives.
 - **Cross-File Hover Cards**: Hovering over any local or imported symbol displays a formatted Markdown preview containing its definition body, symbol kind, modifiers, and origin grammar file.
 - **Navigation & Refactoring**:
   - **Go to Definition** (`F12`): Jump directly to the declaration of any local symbol, template parameter, workspace-imported symbol, or standard library definition (opening `common.lark` directly at `WS`, `NUMBER`, etc.).
   - **Find References** (`Shift+F12`): Locate every reference to a symbol across the entire workspace import graph.
   - **Rename Symbol** (`F2`): Safely rename rules, terminals, template parameters, and aliases across all importing `.lark` files in the workspace while enforcing Lark's lowercase-rule / uppercase-terminal lexical rules.
-  - **Quick Fixes & AST Refactorings** (`Ctrl+.` / `Cmd+.`): Auto-import undefined symbols from `common`/`unicode` or workspace modules, generate rule/terminal stubs, clean up unused imports/parameters/symbols, extract selections into rules or terminals, inline symbols or `%import` directives, left-factor common prefixes, and collapse module imports.
-  - **Inline CodeLens**: Displays live cross-file reference counts (`N references`, clickable to open VS Code's *Peek References* view) and inheritance origin links (`overrides base.expr` / `extends base.expr`) above definitions.
+  - **Quick Fixes & Interactive AST Refactorings** (`Ctrl+.` / `Ctrl+Shift+R`): Auto-import undefined symbols from `common`/`unicode` or workspace modules, generate rule/terminal stubs, clean up unused imports/parameters/symbols, interactively extract selections into rules or terminals (with live lexical validation and occurrence scope choice), extract rules into a new imported `.lark` file, convert repeated patterns into parameterized templates, inline symbols or `%import` directives, left-factor common prefixes, and collapse module imports—with optional native VS Code **Refactor Preview**.
+  - **Inline CodeLens**: Displays live cross-file reference counts (`N references`, clickable to open VS Code's *Peek References* view), inheritance origin links (`overrides base.expr` / `extends base.expr`), and actionable lightbulb improvement lenses (`💡 ...`, toggleable via `lark.codeLens.improvements.enabled`).
   - **Document Symbols**: Populates VS Code's native Outline view, Breadcrumbs, and `Ctrl+Shift+O` (`Cmd+Shift+O`) symbol picker.
 
-## Activity Bar Views (`Rules`, `Terminals` & `Imports`)
+## Activity Bar Views (`Rules`, `Terminals`, `Imports` & `Improvements`)
 
-The extension adds a dedicated **Lark** icon to the VS Code Activity Bar containing three synchronized tree views:
+The extension adds a dedicated **Lark** icon to the VS Code Activity Bar containing four synchronized tree views:
 
 - **Rules**: Lists all grammar rules (`SymbolKind.Method`) in the active `.lark` editor.
 - **Terminals**: Lists all terminal definitions (`SymbolKind.Constant`) in the active `.lark` editor.
 - **Imports**: Displays a two-level hierarchy of every `%import` module (`stdlib`, resolved workspace filename, or `unresolved`) and its imported symbols (`WS`, `expr -> base_expr`). Clicking a module or symbol opens the target grammar file directly at its definition.
+- **Improvements**: Lists structural improvement suggestions from the Language Server (such as left-factoring common prefixes, extracting repeated literals into terminals, inlining bridge rules, collapsing imports, or converting patterns to templates). Supports inline **Apply** (`$(wand)`) and **Dismiss** (`$(close)`) actions, persists dismissed IDs per grammar in `workspaceState` (synchronized with server CodeLenses), and provides **Reset Dismissed Improvements** (`$(refresh)`) in the view title bar.
 
-All three views stay synchronized automatically on startup, tab switches, configuration changes (`lark.grammar.importPaths`), and live edits, and clear cleanly when switching away from `.lark` files.
+All four views stay synchronized automatically on startup, tab switches, configuration changes (`lark.grammar.importPaths`, `lark.analysis.*`, `lark.codeLens.improvements.enabled`), and live edits (aligned to `lark.analysis.modelDebounce`), and clear cleanly when switching away from `.lark` files.
 
 ## Dual-Mode CST Formatting
 
@@ -55,7 +56,7 @@ Formatting is powered by **`lark-parser-formatter` (`v0.4.0`)**, a Concrete Synt
 ```mermaid
 flowchart LR
     Editor["VS Code Format Document / Selection"] --> Check{"Is Lark Language Server running?"}
-    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.7.0)"]
+    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.8.0)"]
     Check -- "No (Disabled or Stopped)" --> Fallback["Fallback Formatting Provider<br/>(bundled/formatter_entrypoint.py)"]
     LSP --> Engine["lark-parser-formatter v0.4.0"]
     Fallback --> Engine

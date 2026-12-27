@@ -70,7 +70,7 @@ pnpm run docs:start
 ## 🏗️ Architecture Overview
 
 - **Extension Client (`src/`)**: TypeScript VS Code extension bundled with `esbuild` (`dist/extension.js`). Manages Python `3.11+` discovery, LSP lifecycle, reactive configuration reloads, sidebar tree views (`Rules`, `Terminals`, and `Imports`), CodeLens navigation commands, and fallback formatting.
-- **Bundled Language Server (`bundled/entrypoint.py`)**: Wraps [`lark-parser-language-server`][lsp:repository] (`v0.7.0`) communicating via JSON-RPC over `stdio`.
+- **Bundled Language Server (`bundled/entrypoint.py`)**: Wraps [`lark-parser-language-server`][lsp:repository] (`v0.8.0`) communicating via JSON-RPC over `stdio`.
 - **Fallback Formatter Bridge (`bundled/formatter_entrypoint.py`)**: Stateless JSON `stdin`/`stdout` bridge wrapping [`lark-parser-formatter`][formatter:repository] (`v0.4.0`) to provide full-document and range formatting whenever the LSP server is disabled or unavailable.
 
 ## 🔀 Merge Request Guidelines
