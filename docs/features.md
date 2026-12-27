@@ -25,15 +25,16 @@ The extension pairs a comprehensive TextMate grammar (`source.lark`) with LSP Se
 
 ## Multi-File Language Server Intelligence (LSP)
 
-Powered by **`lark-parser-language-server` (`v0.6.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
+Powered by **`lark-parser-language-server` (`v0.7.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
 
-- **Diagnostics**: Immediate reporting of EBNF syntax errors, undefined rule or terminal references, duplicate definitions, unresolved `%import` targets, and Lark grammar compilation errors—automatically re-validating dependent open files when an imported `.lark` grammar changes.
+- **Diagnostics & Static Linting**: Immediate reporting of EBNF syntax errors, undefined rule or terminal references, duplicate definitions, unresolved `%import` targets, unused imports or template parameters, unreachable symbols, regex collisions/shadowing, and Lark grammar compilation errors (with `// lark-lint: disable-next-line` inline suppression)—automatically re-validating dependent open files when an imported `.lark` grammar changes.
 - **Contextual Autocompletion**: Suggests stdlib and workspace module paths after `%import`, available exported symbols inside `%import common (...)` or after `common.`, local template parameters inside `rule{x, y}:`, rules, terminals, and directives.
 - **Cross-File Hover Cards**: Hovering over any local or imported symbol displays a formatted Markdown preview containing its definition body, symbol kind, modifiers, and origin grammar file.
 - **Navigation & Refactoring**:
   - **Go to Definition** (`F12`): Jump directly to the declaration of any local symbol, template parameter, workspace-imported symbol, or standard library definition (opening `common.lark` directly at `WS`, `NUMBER`, etc.).
   - **Find References** (`Shift+F12`): Locate every reference to a symbol across the entire workspace import graph.
   - **Rename Symbol** (`F2`): Safely rename rules, terminals, template parameters, and aliases across all importing `.lark` files in the workspace while enforcing Lark's lowercase-rule / uppercase-terminal lexical rules.
+  - **Quick Fixes & AST Refactorings** (`Ctrl+.` / `Cmd+.`): Auto-import undefined symbols from `common`/`unicode` or workspace modules, generate rule/terminal stubs, clean up unused imports/parameters/symbols, extract selections into rules or terminals, inline symbols or `%import` directives, left-factor common prefixes, and collapse module imports.
   - **Inline CodeLens**: Displays live cross-file reference counts (`N references`, clickable to open VS Code's *Peek References* view) and inheritance origin links (`overrides base.expr` / `extends base.expr`) above definitions.
   - **Document Symbols**: Populates VS Code's native Outline view, Breadcrumbs, and `Ctrl+Shift+O` (`Cmd+Shift+O`) symbol picker.
 
@@ -49,14 +50,14 @@ All three views stay synchronized automatically on startup, tab switches, config
 
 ## Dual-Mode CST Formatting
 
-Formatting is powered by **`lark-parser-formatter` (`v0.3.0`)**, a Concrete Syntax Tree formatter that preserves comments and guarantees semantic equivalence.
+Formatting is powered by **`lark-parser-formatter` (`v0.4.0`)**, a Concrete Syntax Tree formatter that preserves comments and guarantees semantic equivalence.
 
 ```mermaid
 flowchart LR
     Editor["VS Code Format Document / Selection"] --> Check{"Is Lark Language Server running?"}
-    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.6.0)"]
+    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.7.0)"]
     Check -- "No (Disabled or Stopped)" --> Fallback["Fallback Formatting Provider<br/>(bundled/formatter_entrypoint.py)"]
-    LSP --> Engine["lark-parser-formatter v0.3.0"]
+    LSP --> Engine["lark-parser-formatter v0.4.0"]
     Fallback --> Engine
     Engine --> Config["FormatterConfig.discover()<br/>(.lark-formatter.toml / pyproject.toml)"]
 ```

@@ -109,7 +109,7 @@ function createJsonRpcSession(child: ReturnType<typeof spawn>) {
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.6.0) and formatter (0.3.0)', () => {
+    it('reports expected bundled versions for language server (0.7.0) and formatter (0.4.0)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -119,8 +119,8 @@ describe('Bundled Python Bridges and Static Assets', () => {
             { encoding: 'utf8' }
         ).trim();
 
-        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.6.0');
-        assert.strictEqual(fmtVersion, '0.3.0');
+        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.7.0');
+        assert.strictEqual(fmtVersion, '0.4.0');
     });
 
     it('formats full documents, ranges, suppression blocks, CRLF input, and relative imports', () => {
@@ -133,7 +133,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
         assert.ok(fullResult.edits[0].newText.includes('%import ..common (NUMBER, WS)'));
         assert.ok(fullResult.edits[0].newText.includes('first       : "a"'));
 
-        // Verify lark-fmt: off / on suppression in v0.3.0
+        // Verify lark-fmt: off / on suppression in v0.4.0
         const suppressedInput = [
             'formatted_rule: "a"|"b"',
             '// lark-fmt: off',
@@ -194,7 +194,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
         }
     });
 
-    it('communicates with bundled LSP 0.6.0 over JSON-RPC stdio including imports, folding, and semantic tokens', async () => {
+    it('communicates with bundled LSP 0.7.0 over JSON-RPC stdio including imports, folding, and semantic tokens', async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-lsp-'));
         const grammarPath = path.join(tmpDir, 'sample.lark');
         const grammarUri = pathToFileURL(grammarPath).toString();
@@ -250,6 +250,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
             assert.ok(capabilities.semanticTokensProvider);
             assert.ok(capabilities.renameProvider);
             assert.ok(capabilities.codeLensProvider);
+            assert.ok(capabilities.codeActionProvider);
 
             sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
             sendRpc({
