@@ -189,78 +189,76 @@ function renderEdge(parent: IPositionedNode, child: IPositionedNode, horizontal:
     });
 }
 
+function nodeCssClass(node: ILarkParseTreeNode): string {
+    if (node.kind === 'ambig') {
+        return 'pt-ambig';
+    }
+    if (node.kind === 'token') {
+        return 'pt-token';
+    }
+    if (node.kind === 'none') {
+        return 'pt-none';
+    }
+    return node.isAlias ? 'pt-alias' : 'pt-rule';
+}
+
+function buildAmbigBadge(pos: IPositionedNode): string {
+    const { node: n, ambigTotal, activeAmbigIndex } = pos;
+    if (n.kind !== 'ambig' || !ambigTotal || ambigTotal <= 1 || activeAmbigIndex === undefined || activeAmbigIndex < 0) {
+        return '';
+    }
+    const label = `${activeAmbigIndex + 1}/${ambigTotal}`;
+    const badge = svgEl('rect', {
+        x: round(pos.x + pos.width - 36),
+        y: round(pos.y - 10),
+        width: 38,
+        height: 16,
+        rx: 8,
+        class: 'pt-ambig-badge'
+    });
+    const badgeText = svgText(pos.x + pos.width - 17, pos.y + 1, `⇄ ${label}`, {
+        'text-anchor': 'middle',
+        class: 'pt-ambig-badge-text'
+    });
+    return svgEl(
+        'g',
+        {
+            class: 'pt-ambig-cycle',
+            'data-ambig-id': n.id,
+            'data-ambig-count': String(ambigTotal),
+            'data-ambig-index': String(activeAmbigIndex),
+            role: 'button',
+            tabindex: '0',
+            'aria-label': `Cycle ambiguous branch ${label}`
+        },
+        `${badge}${badgeText}`
+    );
+}
+
 function renderNode(pos: IPositionedNode): string {
     const n = pos.node;
-    const cls =
-        n.kind === 'ambig'
-            ? 'pt-ambig'
-            : n.kind === 'token'
-              ? 'pt-token'
-              : n.kind === 'none'
-                ? 'pt-none'
-                : n.isAlias
-                  ? 'pt-alias'
-                  : 'pt-rule';
+    const cls = nodeCssClass(n);
+    const radius = n.kind === 'token' ? 14 : 6;
+    const loc = n.grammarLocation;
     const attrs: Record<string, string | number | undefined> = {
         class: `pt-node ${cls}`,
         'data-node-id': n.id,
         'data-node-kind': n.kind,
         'data-start-offset': n.startOffset ?? undefined,
         'data-end-offset': n.endOffset ?? undefined,
-        'data-grammar-uri': n.grammarLocation?.uri ?? undefined,
-        'data-grammar-line': n.grammarLocation?.range.start.line ?? undefined,
-        'data-grammar-char': n.grammarLocation?.range.start.character ?? undefined,
+        'data-grammar-uri': loc?.uri ?? undefined,
+        'data-grammar-line': loc?.range.start.line ?? undefined,
+        'data-grammar-char': loc?.range.start.character ?? undefined,
         tabindex: '0',
         role: 'button',
         'aria-label': nodeLabel(n)
     };
-    const rect = svgEl('rect', {
-        x: round(pos.x),
-        y: round(pos.y),
-        width: round(pos.width),
-        height: round(pos.height),
-        rx: n.kind === 'token' ? 14 : 6,
-        ry: n.kind === 'token' ? 14 : 6,
-        class: cls
-    });
-    const text = svgText(pos.x + pos.width / 2, pos.y + pos.height / 2 + 4, nodeLabel(n), {
-        'text-anchor': 'middle',
-        class: 'pt-label'
-    });
-    let controls = '';
-    if (n.kind === 'ambig' && pos.ambigTotal && pos.ambigTotal > 1 && pos.activeAmbigIndex !== undefined && pos.activeAmbigIndex >= 0) {
-        const label = `${pos.activeAmbigIndex + 1}/${pos.ambigTotal}`;
-        controls = svgEl(
-            'g',
-            {
-                class: 'pt-ambig-cycle',
-                'data-ambig-id': n.id,
-                'data-ambig-count': String(pos.ambigTotal),
-                'data-ambig-index': String(pos.activeAmbigIndex),
-                role: 'button',
-                tabindex: '0',
-                'aria-label': `Cycle ambiguous branch ${label}`
-            },
-            `${svgEl('rect', {
-                x: round(pos.x + pos.width - 36),
-                y: round(pos.y - 10),
-                width: 38,
-                height: 16,
-                rx: 8,
-                class: 'pt-ambig-badge'
-            })}${svgText(pos.x + pos.width - 17, pos.y + 1, `⇄ ${label}`, {
-                'text-anchor': 'middle',
-                class: 'pt-ambig-badge-text'
-            })}`
-        );
-    }
-    if (pos.isCollapsed && pos.hiddenChildrenCount > 0) {
-        controls += svgText(pos.x + pos.width / 2, pos.y + pos.height + 12, `+${pos.hiddenChildrenCount}`, {
-            'text-anchor': 'middle',
-            class: 'pt-collapsed-hint'
-        });
-    }
-    return svgEl('g', attrs, `${rect}${text}${controls}`);
+    const rect = svgEl('rect', { x: round(pos.x), y: round(pos.y), width: round(pos.width), height: round(pos.height), rx: radius, ry: radius, class: cls });
+    const text = svgText(pos.x + pos.width / 2, pos.y + pos.height / 2 + 4, nodeLabel(n), { 'text-anchor': 'middle', class: 'pt-label' });
+    const collapsedHint = pos.isCollapsed && pos.hiddenChildrenCount > 0
+        ? svgText(pos.x + pos.width / 2, pos.y + pos.height + 12, `+${pos.hiddenChildrenCount}`, { 'text-anchor': 'middle', class: 'pt-collapsed-hint' })
+        : '';
+    return svgEl('g', attrs, `${rect}${text}${buildAmbigBadge(pos)}${collapsedHint}`);
 }
 
 function collectSvgParts(pos: IPositionedNode, horizontal: boolean, edges: string[], nodes: string[]): void {
@@ -277,11 +275,11 @@ function getParseTreeSvgStyles(): string {
         '.pt-node { cursor: pointer; }',
         '.pt-node:focus-visible rect { stroke: var(--vscode-focusBorder, #2563eb); stroke-width: 2.4; }',
         '.pt-rule { fill: var(--vscode-editorWidget-background, #f1f5f9); stroke: #2563eb; stroke-width: 1.4; }',
-        '.pt-alias { fill: #e0e7ff; stroke: #4f46e5; stroke-width: 1.4; stroke-dasharray: 4 2; }',
-        '.pt-token { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.4; }',
-        '.pt-ambig { fill: #fef3c7; stroke: #d97706; stroke-width: 2; }',
-        '.pt-none { fill: #f1f5f9; stroke: #94a3b8; stroke-dasharray: 3 3; }',
-        '.pt-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11.5px; fill: #0f172a; }',
+        '.pt-alias { fill: rgba(79, 70, 229, 0.16); stroke: #4f46e5; stroke-width: 1.4; stroke-dasharray: 4 2; }',
+        '.pt-token { fill: rgba(22, 163, 74, 0.16); stroke: #16a34a; stroke-width: 1.4; }',
+        '.pt-ambig { fill: rgba(217, 119, 6, 0.18); stroke: #d97706; stroke-width: 2; }',
+        '.pt-none { fill: rgba(100, 116, 139, 0.16); stroke: #94a3b8; stroke-dasharray: 3 3; }',
+        '.pt-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11.5px; fill: var(--vscode-editor-foreground, #0f172a); }',
         '.pt-ambig-badge { fill: #d97706; cursor: pointer; }',
         '.pt-ambig-badge-text { font-family: system-ui, sans-serif; font-size: 9.5px; fill: #ffffff; font-weight: 600; }',
         '.pt-collapsed-hint { font-family: system-ui, sans-serif; font-size: 10px; fill: var(--vscode-descriptionForeground, #64748b); }'

@@ -3,7 +3,7 @@ import type {
     ILarkLalrGraphResponse,
     INodePosition
 } from './types';
-import { dotQuote, escapeXml, estimateTextWidth, round, svgEl, svgText } from './xml';
+import { dotQuote, estimateTextWidth, round, svgEl, svgText } from './xml';
 
 export interface IGraphNode {
     id: string;
@@ -91,10 +91,10 @@ export function fromLalrGraph(model: ILarkLalrGraphResponse): {
     return { nodes, edges };
 }
 
-function buildAcyclicLayers(
+function extractDagEdges(
     nodes: readonly IGraphNode[],
     edges: readonly IGraphEdge[]
-): Map<string, number> {
+): Array<[string, string]> {
     const adj = new Map<string, string[]>();
     const nodeIds = new Set(nodes.map((n) => n.id));
     for (const node of nodes) {
@@ -109,7 +109,6 @@ function buildAcyclicLayers(
     const visited = new Set<string>();
     const inStack = new Set<string>();
     const dagEdges: Array<[string, string]> = [];
-
     const dfs = (u: string): void => {
         visited.add(u);
         inStack.add(u);
@@ -125,21 +124,21 @@ function buildAcyclicLayers(
         inStack.delete(u);
     };
 
-    for (const node of nodes) {
-        if (node.isStart && !visited.has(node.id)) {
-            dfs(node.id);
-        }
-    }
-    for (const node of nodes) {
+    const roots = [...nodes.filter((n) => n.isStart), ...nodes];
+    for (const node of roots) {
         if (!visited.has(node.id)) {
             dfs(node.id);
         }
     }
+    return dagEdges;
+}
 
-    const layers = new Map<string, number>();
-    for (const node of nodes) {
-        layers.set(node.id, 0);
-    }
+function buildAcyclicLayers(
+    nodes: readonly IGraphNode[],
+    edges: readonly IGraphEdge[]
+): Map<string, number> {
+    const dagEdges = extractDagEdges(nodes, edges);
+    const layers = new Map<string, number>(nodes.map((n) => [n.id, 0]));
     for (let iter = 0; iter < Math.min(nodes.length, 32); iter++) {
         let changed = false;
         for (const [u, v] of dagEdges) {
@@ -202,6 +201,28 @@ function reduceCrossings(
     }
 }
 
+function measureNodeDimensions(
+    layerLists: readonly string[][],
+    byId: ReadonlyMap<string, IGraphNode>
+): { dims: Map<string, { w: number; h: number }>; maxRowW: number } {
+    const dims = new Map<string, { w: number; h: number }>();
+    let maxRowW = 0;
+    for (const list of layerLists) {
+        let rowW = 0;
+        for (const id of list) {
+            const node = byId.get(id)!;
+            const labelW = estimateTextWidth(node.label, 7.6, 28);
+            const subW = node.subtitle ? estimateTextWidth(node.subtitle.slice(0, 26), 6.2, 24) : 0;
+            const w = Math.max(88, Math.min(220, Math.max(labelW, subW)));
+            const h = node.subtitle ? 44 : 34;
+            dims.set(id, { w, h });
+            rowW += w;
+        }
+        maxRowW = Math.max(maxRowW, rowW + NODE_GAP_X * Math.max(0, list.length - 1));
+    }
+    return { dims, maxRowW };
+}
+
 function layoutGraphNodes(
     nodes: readonly IGraphNode[],
     edges: readonly IGraphEdge[],
@@ -217,45 +238,19 @@ function layoutGraphNodes(
     }
 
     reduceCrossings(layerLists, edges);
-
-    const dims = new Map<string, { w: number; h: number }>();
-    let maxRowW = 0;
-    for (const list of layerLists) {
-        let rowW = 0;
-        for (const id of list) {
-            const node = byId.get(id)!;
-            const labelW = estimateTextWidth(node.label, 7.6, 28);
-            const subW = node.subtitle ? estimateTextWidth(node.subtitle.slice(0, 26), 6.2, 24) : 0;
-            const w = Math.max(88, Math.min(220, Math.max(labelW, subW)));
-            const h = node.subtitle ? 44 : 34;
-            dims.set(id, { w, h });
-            rowW += w;
-        }
-        rowW += NODE_GAP_X * Math.max(0, list.length - 1);
-        maxRowW = Math.max(maxRowW, rowW);
-    }
-
+    const { dims, maxRowW } = measureNodeDimensions(layerLists, byId);
     const placed = new Map<string, IPlacedNode>();
     let y = PADDING;
+
     for (let li = 0; li < layerLists.length; li++) {
         const list = layerLists[li];
-        const rowW =
-            list.reduce((sum, id) => sum + dims.get(id)!.w, 0) +
-            NODE_GAP_X * Math.max(0, list.length - 1);
+        const rowW = list.reduce((sum, id) => sum + dims.get(id)!.w, 0) + NODE_GAP_X * Math.max(0, list.length - 1);
         let x = PADDING + (maxRowW - rowW) / 2;
         let maxH = 34;
         for (const id of list) {
-            const node = byId.get(id)!;
             const { w, h } = dims.get(id)!;
             const override = overrides?.[id];
-            placed.set(id, {
-                ...node,
-                x: override ? override.x : x,
-                y: override ? override.y : y,
-                width: w,
-                height: h,
-                layer: li
-            });
+            placed.set(id, { ...byId.get(id)!, x: override ? override.x : x, y: override ? override.y : y, width: w, height: h, layer: li });
             x += w + NODE_GAP_X;
             maxH = Math.max(maxH, h);
         }
@@ -304,14 +299,56 @@ function getGraphStyles(): string {
         '.gr-node.gr-terminal rect { stroke: #16a34a; }',
         '.gr-node.gr-imported rect { stroke: #64748b; stroke-dasharray: 4 2; }',
         '.gr-node.gr-start rect { stroke-width: 2.5; }',
-        '.gr-node.gr-cycle rect { fill: #fef2f2; stroke: #dc2626; stroke-width: 2; }',
-        '.gr-node.gr-conflict rect { fill: #fff7ed; stroke: #ea580c; stroke-width: 2.4; }',
+        '.gr-node.gr-cycle rect { fill: rgba(220, 38, 38, 0.16); stroke: #dc2626; stroke-width: 2; }',
+        '.gr-node.gr-conflict rect { fill: rgba(234, 88, 12, 0.18); stroke: #ea580c; stroke-width: 2.4; }',
         '.gr-node.gr-unreachable rect { stroke-dasharray: 5 3; opacity: 0.65; }',
         '.gr-node.gr-selected rect { stroke: #0ea5e9; stroke-width: 3; }',
-        '.gr-node.gr-highlight rect { fill: #fef9c3; }',
-        '.gr-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 12px; font-weight: 600; fill: #0f172a; }',
-        '.gr-subtitle { font-family: ui-monospace, monospace; font-size: 9.5px; fill: #475569; }'
+        '.gr-node.gr-highlight rect { fill: rgba(234, 179, 8, 0.22); }',
+        '.gr-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 12px; font-weight: 600; fill: var(--vscode-editor-foreground, #0f172a); }',
+        '.gr-subtitle { font-family: ui-monospace, monospace; font-size: 9.5px; fill: var(--vscode-descriptionForeground, #475569); }'
     ].join('\n');
+}
+
+function graphNodeClasses(node: IPlacedNode, options: IGraphRenderOptions): string {
+    const flags: Array<[boolean, string]> = [
+        [node.kind.includes('terminal'), 'gr-terminal'],
+        [node.kind.includes('imported'), 'gr-imported'],
+        [Boolean(node.isStart), 'gr-start'],
+        [Boolean(node.inCycle), 'gr-cycle'],
+        [Boolean(node.hasConflict), 'gr-conflict'],
+        [node.isReachable === false, 'gr-unreachable'],
+        [options.selectedNodeId === node.id, 'gr-selected'],
+        [Boolean(options.highlightedNodeIds?.has(node.id)), 'gr-highlight']
+    ];
+    return ['gr-node', ...flags.filter(([active]) => active).map(([, cls]) => cls)].join(' ');
+}
+
+function renderPlacedNode(node: IPlacedNode, options: IGraphRenderOptions): string {
+    const badge = node.hasConflict ? '⚠ ' : node.inCycle ? '↻ ' : '';
+    const subtitle = node.subtitle ? node.subtitle.slice(0, 26) : undefined;
+    const inner = [
+        svgEl('rect', { width: round(node.width), height: round(node.height), rx: 6, ry: 6 }),
+        svgText(node.width / 2, subtitle ? 18 : 21, `${badge}${node.label}`, { 'text-anchor': 'middle', class: 'gr-label' }),
+        subtitle ? svgText(node.width / 2, 34, subtitle, { 'text-anchor': 'middle', class: 'gr-subtitle' }) : ''
+    ].join('');
+
+    return svgEl(
+        'g',
+        {
+            class: graphNodeClasses(node, options),
+            transform: `translate(${round(node.x)},${round(node.y)})`,
+            'data-node-id': node.id,
+            'data-x': round(node.x),
+            'data-y': round(node.y),
+            'data-uri': node.uri ?? undefined,
+            'data-line': node.line ?? undefined,
+            'data-char': node.character ?? undefined,
+            tabindex: '0',
+            role: 'button',
+            'aria-label': node.label
+        },
+        inner
+    );
 }
 
 export function renderGraphSvg(
@@ -342,64 +379,7 @@ export function renderGraphSvg(
     for (const node of placed.values()) {
         maxX = Math.max(maxX, node.x + node.width + PADDING + 44);
         maxY = Math.max(maxY, node.y + node.height + PADDING + 24);
-        const classes = ['gr-node'];
-        if (node.kind.includes('terminal')) {
-            classes.push('gr-terminal');
-        }
-        if (node.kind.includes('imported')) {
-            classes.push('gr-imported');
-        }
-        if (node.isStart) {
-            classes.push('gr-start');
-        }
-        if (node.inCycle) {
-            classes.push('gr-cycle');
-        }
-        if (node.hasConflict) {
-            classes.push('gr-conflict');
-        }
-        if (node.isReachable === false) {
-            classes.push('gr-unreachable');
-        }
-        if (options.selectedNodeId === node.id) {
-            classes.push('gr-selected');
-        }
-        if (options.highlightedNodeIds?.has(node.id)) {
-            classes.push('gr-highlight');
-        }
-
-        const badge = node.hasConflict ? '⚠ ' : node.inCycle ? '↻ ' : '';
-        const subtitle = node.subtitle ? node.subtitle.slice(0, 26) : undefined;
-        const inner = [
-            svgEl('rect', { width: round(node.width), height: round(node.height), rx: 6, ry: 6 }),
-            svgText(node.width / 2, subtitle ? 18 : 21, `${badge}${node.label}`, {
-                'text-anchor': 'middle',
-                class: 'gr-label'
-            }),
-            subtitle
-                ? svgText(node.width / 2, 34, subtitle, { 'text-anchor': 'middle', class: 'gr-subtitle' })
-                : ''
-        ].join('');
-
-        nodeSvgs.push(
-            svgEl(
-                'g',
-                {
-                    class: classes.join(' '),
-                    transform: `translate(${round(node.x)},${round(node.y)})`,
-                    'data-node-id': node.id,
-                    'data-x': round(node.x),
-                    'data-y': round(node.y),
-                    'data-uri': node.uri ?? undefined,
-                    'data-line': node.line ?? undefined,
-                    'data-char': node.character ?? undefined,
-                    tabindex: '0',
-                    role: 'button',
-                    'aria-label': escapeXml(node.label)
-                },
-                inner
-            )
-        );
+        nodeSvgs.push(renderPlacedNode(node, options));
     }
 
     const defs = `<defs><marker id="gr-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#64748b"/></marker></defs>`;

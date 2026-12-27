@@ -98,6 +98,40 @@ export function attachZoomController(stage: HTMLElement): IZoomController {
     };
 }
 
+function bindTabKeyNav(
+    tabs: HTMLButtonElement[],
+    index: number,
+    activate: (tab: HTMLButtonElement, moveFocus: boolean, notify: boolean) => void
+): void {
+    const tab = tabs[index];
+    tab.addEventListener('click', () => activate(tab, false, true));
+    tab.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            activate(tabs[(index + 1) % tabs.length], true, true);
+        } else if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            activate(tabs[(index - 1 + tabs.length) % tabs.length], true, true);
+        } else if (event.key === 'Home') {
+            event.preventDefault();
+            activate(tabs[0], true, true);
+        } else if (event.key === 'End') {
+            event.preventDefault();
+            activate(tabs[tabs.length - 1], true, true);
+        }
+    });
+}
+
+export function onActivateKey(element: Element, handler: () => void): void {
+    element.addEventListener('keydown', (event) => {
+        const key = (event as KeyboardEvent).key;
+        if (key === 'Enter' || key === ' ') {
+            event.preventDefault();
+            handler();
+        }
+    });
+}
+
 export function wireAccessibleTabs(
     tablist: HTMLElement,
     onSelect: (tabId: string) => void
@@ -115,8 +149,7 @@ export function wireAccessibleTabs(
             tab.tabIndex = selected ? 0 : -1;
         }
         for (const panel of panels) {
-            const matches = panel.getAttribute('aria-labelledby') === activeId;
-            panel.hidden = !matches;
+            panel.hidden = panel.getAttribute('aria-labelledby') !== activeId;
         }
         if (moveFocus) {
             targetTab.focus();
@@ -127,23 +160,7 @@ export function wireAccessibleTabs(
     };
 
     for (let i = 0; i < tabs.length; i++) {
-        const tab = tabs[i];
-        tab.addEventListener('click', () => activate(tab, false, true));
-        tab.addEventListener('keydown', (event) => {
-            if (event.key === 'ArrowRight') {
-                event.preventDefault();
-                activate(tabs[(i + 1) % tabs.length], true, true);
-            } else if (event.key === 'ArrowLeft') {
-                event.preventDefault();
-                activate(tabs[(i - 1 + tabs.length) % tabs.length], true, true);
-            } else if (event.key === 'Home') {
-                event.preventDefault();
-                activate(tabs[0], true, true);
-            } else if (event.key === 'End') {
-                event.preventDefault();
-                activate(tabs[tabs.length - 1], true, true);
-            }
-        });
+        bindTabKeyNav(tabs, i, activate);
     }
 
     return (tabId: string) => {

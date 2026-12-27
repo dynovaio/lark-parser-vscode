@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 interface IPanelHandle {
     refresh?: () => Promise<void>;
     runParse?: () => Promise<void>;
+    handleMessage?: (msg: Record<string, unknown>) => Promise<void>;
     getPanel: () => vscode.WebviewPanel;
 }
 
@@ -47,6 +48,7 @@ suite('Visual Diagrams & Live Playground E2E', () => {
             handle.getPanel().dispose();
         }
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('workbench.action.closeAllGroups');
         if (tmpDir && fs.existsSync(tmpDir)) {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
@@ -65,7 +67,7 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         }
     });
 
-    test('Opens Railroad Diagrams panel for single rule and all rules', async () => {
+    test('Opens Railroad Diagrams panel and exercises interactive messages', async () => {
         const single = await vscode.commands.executeCommand<IPanelHandle>(
             'lark-parser.showRailroadRule',
             grammarUri,
@@ -73,7 +75,17 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         );
         assert.ok(single, 'RailroadDiagramPanel should be returned');
         openedPanels.push(single);
-        await single.refresh?.();
+        await single.handleMessage?.({ type: 'ready' });
+        await single.handleMessage?.({ type: 'togglePin', pinned: true });
+        await single.handleMessage?.({
+            type: 'setOptions',
+            includeTerminals: false,
+            expandTemplates: false,
+            includeImported: true
+        });
+        await single.handleMessage?.({ type: 'expandSymbol', symbol: 'expr' });
+        await single.handleMessage?.({ type: 'navigateToRange', uri: grammarUri.toString(), line: 0, character: 0 });
+        await single.handleMessage?.({ type: 'unknown' });
 
         const all = await vscode.commands.executeCommand<IPanelHandle>(
             'lark-parser.showRailroadAll',
@@ -83,14 +95,27 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         await all.refresh?.();
     });
 
-    test('Opens Dependency and LALR(1) Graph panels', async () => {
+    test('Opens Dependency and LALR(1) Graph panels and exercises interactive messages', async () => {
         const dep = await vscode.commands.executeCommand<IPanelHandle>(
             'lark-parser.showDependencyGraph',
             grammarUri
         );
         assert.ok(dep, 'GraphPanel (dependency) should be returned');
         openedPanels.push(dep);
-        await dep.refresh?.();
+        await dep.handleMessage?.({ type: 'ready' });
+        await dep.handleMessage?.({ type: 'setDepOptions', includeTerminals: false, includeImported: false });
+        await dep.handleMessage?.({
+            type: 'saveNodePosition',
+            graphKey: `dependency:${grammarUri.toString()}`,
+            nodeId: 'expr',
+            x: 120,
+            y: 80
+        });
+        await dep.handleMessage?.({ type: 'resetLayout' });
+        await dep.handleMessage?.({ type: 'switchTab', tab: 'lalr' });
+        await dep.handleMessage?.({ type: 'setRuleFilter', ruleFilter: 'expr' });
+        await dep.handleMessage?.({ type: 'navigateToRange', uri: grammarUri.toString(), line: 1, character: 0 });
+        await dep.handleMessage?.({ type: 'unknown' });
 
         const lalr = await vscode.commands.executeCommand<IPanelHandle>(
             'lark-parser.showLalrGraph',
@@ -100,7 +125,7 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         await lalr.refresh?.();
     });
 
-    test('Opens Live Playground panel and runs parse preview', async () => {
+    test('Opens Live Playground panel and exercises parsing, views, and saved cases', async () => {
         const pg = await vscode.commands.executeCommand<IPanelHandle>(
             'lark-parser.openPlayground',
             grammarUri,
@@ -108,7 +133,31 @@ suite('Visual Diagrams & Live Playground E2E', () => {
         );
         assert.ok(pg, 'PlaygroundPanel should be returned');
         openedPanels.push(pg);
-        await pg.runParse?.();
+        await pg.handleMessage?.({ type: 'ready' });
+        await pg.handleMessage?.({
+            type: 'parse',
+            inputText: '1 + 2 + 3',
+            startRule: 'start',
+            parser: 'earley',
+            lexer: 'auto',
+            ambiguity: 'explicit',
+            keepAllTokens: false,
+            maybePlaceholders: false
+        });
+        await pg.handleMessage?.({
+            type: 'setViewOptions',
+            layoutMode: 'cluster',
+            orientation: 'horizontal',
+            showAllAmbigBranches: true
+        });
+        await pg.handleMessage?.({ type: 'toggleCollapse', nodeId: 'n0' });
+        await pg.handleMessage?.({ type: 'toggleCollapse', nodeId: 'n0' });
+        await pg.handleMessage?.({ type: 'selectAmbigBranch', ambigId: 'n1', ambigIndex: 1 });
+        await pg.handleMessage?.({ type: 'saveCase', testCase: { id: 'e2e-c1', name: 'Ambig add' } });
+        await pg.handleMessage?.({ type: 'runAllCases' });
+        await pg.handleMessage?.({ type: 'deleteCase', testCaseId: 'e2e-c1' });
+        await pg.handleMessage?.({ type: 'navigateToRange', uri: grammarUri.toString(), line: 0, character: 0 });
+        await pg.handleMessage?.({ type: 'unknown' });
     });
 
     test('Emits Test Rule CodeLens when enabled by default', async () => {

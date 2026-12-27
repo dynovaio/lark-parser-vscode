@@ -25,6 +25,14 @@ export function resolveTestCaseFilePath(
     return candidate;
 }
 
+function pickAllowed(value: unknown, allowed: ReadonlySet<string>, fallback: string): string {
+    return typeof value === 'string' && allowed.has(value) ? value : fallback;
+}
+
+function asStringOr(value: unknown, fallback: string): string {
+    return typeof value === 'string' ? value : fallback;
+}
+
 function normalizeTestCase(raw: unknown): ILarkSavedTestCase | undefined {
     if (!raw || typeof raw !== 'object') {
         return undefined;
@@ -33,18 +41,13 @@ function normalizeTestCase(raw: unknown): ILarkSavedTestCase | undefined {
     if (typeof obj.id !== 'string' || typeof obj.name !== 'string' || typeof obj.input !== 'string') {
         return undefined;
     }
-    const parser = typeof obj.parser === 'string' && ALLOWED_PARSERS.has(obj.parser) ? obj.parser : 'earley';
-    const ambiguity =
-        typeof obj.ambiguity === 'string' && ALLOWED_AMBIGUITY.has(obj.ambiguity)
-            ? obj.ambiguity
-            : 'resolve';
     return {
         id: obj.id,
         name: obj.name,
-        startRule: typeof obj.startRule === 'string' ? obj.startRule : 'start',
-        parser: parser as 'earley' | 'lalr',
-        lexer: typeof obj.lexer === 'string' ? obj.lexer : 'auto',
-        ambiguity: ambiguity as 'resolve' | 'explicit',
+        startRule: asStringOr(obj.startRule, 'start'),
+        parser: pickAllowed(obj.parser, ALLOWED_PARSERS, 'earley') as 'earley' | 'lalr',
+        lexer: asStringOr(obj.lexer, 'auto'),
+        ambiguity: pickAllowed(obj.ambiguity, ALLOWED_AMBIGUITY, 'resolve') as 'resolve' | 'explicit',
         keepAllTokens: Boolean(obj.keepAllTokens),
         maybePlaceholders: Boolean(obj.maybePlaceholders),
         input: obj.input,

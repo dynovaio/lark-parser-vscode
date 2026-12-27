@@ -3,6 +3,7 @@ import {
     createEl,
     getVsCodeApi,
     mountSvg,
+    onActivateKey,
     wireAccessibleTabs
 } from './shared';
 
@@ -165,77 +166,70 @@ function renderLalrOverview(conflicts: ILalrConflictPayload[]): void {
     inspector.replaceChildren(section);
 }
 
+function activateGraphNode(nodeEl: SVGGElement): void {
+    const id = nodeEl.dataset.nodeId ?? '';
+    if (id.startsWith('S')) {
+        const state = currentStates.find((s) => s.id === Number(id.slice(1)));
+        if (state) {
+            showLalrStateDetails(state);
+        }
+    }
+}
+
+function bindSingleNodeInteraction(nodeEl: SVGGElement): void {
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let originX = Number(nodeEl.dataset.x ?? 0);
+    let originY = Number(nodeEl.dataset.y ?? 0);
+
+    nodeEl.addEventListener('pointerdown', (event) => {
+        dragging = true;
+        startX = event.clientX;
+        startY = event.clientY;
+        originX = Number(nodeEl.dataset.x ?? 0);
+        originY = Number(nodeEl.dataset.y ?? 0);
+        nodeEl.setPointerCapture(event.pointerId);
+    });
+    nodeEl.addEventListener('pointermove', (event) => {
+        if (!dragging) {
+            return;
+        }
+        const scale = zoom.getScale() || 1;
+        const nx = originX + (event.clientX - startX) / scale;
+        const ny = originY + (event.clientY - startY) / scale;
+        nodeEl.setAttribute('transform', `translate(${Math.round(nx)},${Math.round(ny)})`);
+        nodeEl.dataset.x = String(nx);
+        nodeEl.dataset.y = String(ny);
+    });
+    nodeEl.addEventListener('pointerup', (event) => {
+        if (!dragging) {
+            return;
+        }
+        dragging = false;
+        nodeEl.releasePointerCapture(event.pointerId);
+        const nodeId = nodeEl.dataset.nodeId;
+        const nx = Number(nodeEl.dataset.x ?? originX);
+        const ny = Number(nodeEl.dataset.y ?? originY);
+        if (nodeId && (Math.abs(nx - originX) > 2 || Math.abs(ny - originY) > 2)) {
+            vscode.postMessage({ type: 'saveNodePosition', graphKey: currentGraphKey, nodeId, x: Math.round(nx), y: Math.round(ny) });
+        }
+    });
+    nodeEl.addEventListener('click', () => activateGraphNode(nodeEl));
+    onActivateKey(nodeEl, () => activateGraphNode(nodeEl));
+    nodeEl.addEventListener('dblclick', () => {
+        if (nodeEl.dataset.uri) {
+            vscode.postMessage({ type: 'navigateToRange', uri: nodeEl.dataset.uri, line: Number(nodeEl.dataset.line ?? 0), character: Number(nodeEl.dataset.char ?? 0) });
+        }
+    });
+}
+
 function attachNodeDragging(svg: SVGSVGElement | undefined): void {
     if (!svg) {
         return;
     }
     for (const nodeEl of Array.from(svg.querySelectorAll<SVGGElement>('.gr-node'))) {
-        let dragging = false;
-        let startX = 0;
-        let startY = 0;
-        let originX = Number(nodeEl.dataset.x ?? 0);
-        let originY = Number(nodeEl.dataset.y ?? 0);
-
-        nodeEl.addEventListener('pointerdown', (event) => {
-            dragging = true;
-            startX = event.clientX;
-            startY = event.clientY;
-            originX = Number(nodeEl.dataset.x ?? 0);
-            originY = Number(nodeEl.dataset.y ?? 0);
-            nodeEl.setPointerCapture(event.pointerId);
-        });
-        nodeEl.addEventListener('pointermove', (event) => {
-            if (!dragging) {
-                return;
-            }
-            const scale = zoom.getScale() || 1;
-            const nx = originX + (event.clientX - startX) / scale;
-            const ny = originY + (event.clientY - startY) / scale;
-            nodeEl.setAttribute('transform', `translate(${Math.round(nx)},${Math.round(ny)})`);
-            nodeEl.dataset.x = String(nx);
-            nodeEl.dataset.y = String(ny);
-        });
-        nodeEl.addEventListener('pointerup', (event) => {
-            if (!dragging) {
-                return;
-            }
-            dragging = false;
-            nodeEl.releasePointerCapture(event.pointerId);
-            const nodeId = nodeEl.dataset.nodeId;
-            if (nodeId) {
-                const nx = Number(nodeEl.dataset.x ?? originX);
-                const ny = Number(nodeEl.dataset.y ?? originY);
-                if (Math.abs(nx - originX) > 2 || Math.abs(ny - originY) > 2) {
-                    vscode.postMessage({
-                        type: 'saveNodePosition',
-                        graphKey: currentGraphKey,
-                        nodeId,
-                        x: Math.round(nx),
-                        y: Math.round(ny)
-                    });
-                }
-            }
-        });
-        nodeEl.addEventListener('click', () => {
-            const id = nodeEl.dataset.nodeId ?? '';
-            if (id.startsWith('S')) {
-                const stateId = Number(id.slice(1));
-                const state = currentStates.find((s) => s.id === stateId);
-                if (state) {
-                    showLalrStateDetails(state);
-                }
-            }
-        });
-        nodeEl.addEventListener('dblclick', () => {
-            if (nodeEl.dataset.uri) {
-                vscode.postMessage({
-                    type: 'navigateToRange',
-                    uri: nodeEl.dataset.uri,
-                    line: Number(nodeEl.dataset.line ?? 0),
-                    character: Number(nodeEl.dataset.char ?? 0)
-                });
-            }
-        });
+        bindSingleNodeInteraction(nodeEl);
     }
 }
 

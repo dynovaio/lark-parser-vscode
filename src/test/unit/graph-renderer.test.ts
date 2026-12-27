@@ -130,4 +130,15 @@ describe('graphRenderer', () => {
         assert.equal(dot.includes('color="#ea580c"'), true);
         assert.equal(dot.includes('[label="expr"]'), true);
     });
+
+    it('escapes aria-label exactly once without double XML encoding', () => {
+        const svg = renderGraphSvg(
+            [{ id: 'x', label: '<"expr">', kind: 'rule' }],
+            [],
+            { title: 'Title <1>' }
+        );
+        assert.equal(svg.includes('aria-label="&lt;&quot;expr&quot;&gt;"'), true);
+        assert.equal(svg.includes('&amp;lt;'), false);
+        assert.equal(svg.includes('&amp;quot;'), false);
+    });
 });

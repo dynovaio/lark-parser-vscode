@@ -91,6 +91,21 @@ function layoutEmpty(): IRailroadBox {
     return { width, height: BOX_HEIGHT, entryY: midY, exitY: midY, svg: body };
 }
 
+function symbolLocationAttrs(
+    name: string,
+    targetUri: string | null,
+    targetRange: { start: { line: number; character: number } } | null,
+    extra: Record<string, string | undefined> = {}
+): Record<string, string | undefined> {
+    return {
+        'data-symbol': name,
+        'data-target-uri': targetUri ?? undefined,
+        'data-target-line': targetRange ? String(targetRange.start.line) : undefined,
+        'data-target-char': targetRange ? String(targetRange.start.character) : undefined,
+        ...extra
+    };
+}
+
 function layoutLeaf(node: RailroadNode): IRailroadBox {
     if (node.type === 'literal') {
         const display = node.caseInsensitive ? `"${node.value}" i` : `"${node.value}"`;
@@ -104,27 +119,27 @@ function layoutLeaf(node: RailroadNode): IRailroadBox {
     }
     if (node.type === 'terminal') {
         const cls = node.isStdlib ? 'rr-terminal rr-stdlib' : 'rr-terminal';
-        return makeTerminalBox(node.name, cls, 8, {
-            'data-symbol': node.name,
-            'data-kind': 'terminal',
-            'data-target-uri': node.targetUri ?? undefined,
-            'data-target-line': node.targetRange ? String(node.targetRange.start.line) : undefined,
-            'data-target-char': node.targetRange ? String(node.targetRange.start.character) : undefined,
-            title: node.isStdlib ? `${node.name} (stdlib terminal)` : node.name
-        });
+        const title = node.isStdlib ? `${node.name} (stdlib terminal)` : node.name;
+        return makeTerminalBox(
+            node.name,
+            cls,
+            8,
+            symbolLocationAttrs(node.name, node.targetUri, node.targetRange, { 'data-kind': 'terminal', title })
+        );
     }
     if (node.type === 'nonterminal') {
-        return makeTerminalBox(node.name, 'rr-nonterminal', 3, {
-            'data-symbol': node.name,
-            'data-kind': 'rule',
-            'data-target-uri': node.targetUri ?? undefined,
-            'data-target-line': node.targetRange ? String(node.targetRange.start.line) : undefined,
-            'data-target-char': node.targetRange ? String(node.targetRange.start.character) : undefined,
-            tabindex: '0',
-            role: 'button',
-            'aria-label': `Rule ${node.name}`,
-            title: `Click to expand ${node.name}, Ctrl/Cmd+Click to jump to definition`
-        });
+        return makeTerminalBox(
+            node.name,
+            'rr-nonterminal',
+            3,
+            symbolLocationAttrs(node.name, node.targetUri, node.targetRange, {
+                'data-kind': 'rule',
+                tabindex: '0',
+                role: 'button',
+                'aria-label': `Rule ${node.name}`,
+                title: `Click to expand ${node.name}, Ctrl/Cmd+Click to jump to definition`
+            })
+        );
     }
     return layoutEmpty();
 }
@@ -222,6 +237,38 @@ function layoutOptional(node: IRailroadOptionalNode, opts: IRailroadRenderOption
     };
 }
 
+function buildLoopReturnPaths(
+    width: number,
+    trunkY: number,
+    itemBottomY: number,
+    sep: IRailroadBox | undefined
+): { svg: string; returnY: number; height: number } {
+    const loopGap = 14;
+    const returnY = sep ? itemBottomY + loopGap + sep.entryY : itemBottomY + loopGap;
+    const leftX = ARC;
+    const rightX = width - ARC;
+
+    if (sep) {
+        const sepX = (width - sep.width) / 2;
+        const sepY = itemBottomY + loopGap;
+        const svg =
+            railPath(`M${round(rightX)},${round(trunkY)}Q${round(rightX)},${round(returnY)} ${round(rightX - ARC)},${round(returnY)}H${round(sepX + sep.width)}`) +
+            translate(sepX, sepY, sep.svg) +
+            railPath(`M${round(sepX)},${round(returnY)}H${round(leftX + ARC)}Q${round(leftX)},${round(returnY)} ${round(leftX)},${round(trunkY)}`);
+        return { svg, returnY, height: sepY + sep.height + 4 };
+    }
+
+    const arrowX = width / 2;
+    const svg =
+        railPath(`M${round(rightX)},${round(trunkY)}Q${round(rightX)},${round(returnY)} ${round(rightX - ARC)},${round(returnY)}H${round(leftX + ARC)}Q${round(leftX)},${round(returnY)} ${round(leftX)},${round(trunkY)}`) +
+        svgEl('path', {
+            d: `M${round(arrowX + 4)},${round(returnY - 3)}L${round(arrowX - 2)},${round(returnY)}L${round(arrowX + 4)},${round(returnY + 3)}`,
+            fill: 'none',
+            class: 'rr-rail'
+        });
+    return { svg, returnY, height: returnY + 8 };
+}
+
 function layoutLoop(
     node: IRailroadOneOrMoreNode | IRailroadZeroOrMoreNode,
     opts: IRailroadRenderOptions,
@@ -229,11 +276,9 @@ function layoutLoop(
 ): IRailroadBox {
     const inner = layoutNode(node.item, opts);
     const sep = node.separator ? layoutNode(node.separator, opts) : undefined;
-    const contentW = Math.max(inner.width, sep ? sep.width : 0);
     const sidePad = ARC * 2;
-    const width = contentW + sidePad * 2;
-    const topPad = allowZero ? 18 : 4;
-    const itemY = topPad + (allowZero ? 6 : 0);
+    const width = Math.max(inner.width, sep ? sep.width : 0) + sidePad * 2;
+    const itemY = allowZero ? 24 : 4;
     const trunkY = itemY + inner.entryY;
     const innerX = (width - inner.width) / 2;
 
@@ -242,48 +287,16 @@ function layoutLoop(
         translate(innerX, itemY, inner.svg),
         hLine(innerX + inner.width, width, trunkY)
     ];
-
     if (allowZero) {
-        const bypassY = 6;
         parts.push(
             railPath(
-                `M0,${round(trunkY)}C${round(ARC)},${round(trunkY)} ${round(ARC)},${round(bypassY)} ${round(sidePad)},${round(bypassY)}H${round(width - sidePad)}C${round(width - ARC)},${round(bypassY)} ${round(width - ARC)},${round(trunkY)} ${round(width)},${round(trunkY)}`
+                `M0,${round(trunkY)}C${round(ARC)},${round(trunkY)} ${round(ARC)},6 ${round(sidePad)},6H${round(width - sidePad)}C${round(width - ARC)},6 ${round(width - ARC)},${round(trunkY)} ${round(width)},${round(trunkY)}`
             )
         );
     }
-
-    const loopGap = 14;
-    const returnY = sep ? itemY + inner.height + loopGap + sep.entryY : itemY + inner.height + loopGap;
-    const loopLeftX = ARC;
-    const loopRightX = width - ARC;
-
-    if (sep) {
-        const sepX = (width - sep.width) / 2;
-        const sepY = itemY + inner.height + loopGap;
-        parts.push(
-            railPath(`M${round(loopRightX)},${round(trunkY)}Q${round(loopRightX)},${round(returnY)} ${round(loopRightX - ARC)},${round(returnY)}H${round(sepX + sep.width)}`),
-            translate(sepX, sepY, sep.svg),
-            railPath(`M${round(sepX)},${round(returnY)}H${round(loopLeftX + ARC)}Q${round(loopLeftX)},${round(returnY)} ${round(loopLeftX)},${round(trunkY)}`)
-        );
-    } else {
-        parts.push(
-            railPath(`M${round(loopRightX)},${round(trunkY)}Q${round(loopRightX)},${round(returnY)} ${round(loopRightX - ARC)},${round(returnY)}H${round(loopLeftX + ARC)}Q${round(loopLeftX)},${round(returnY)} ${round(loopLeftX)},${round(trunkY)}`)
-        );
-    }
-
-    const arrowX = width / 2;
-    if (!sep) {
-        parts.push(
-            svgEl('path', {
-                d: `M${round(arrowX + 4)},${round(returnY - 3)}L${round(arrowX - 2)},${round(returnY)}L${round(arrowX + 4)},${round(returnY + 3)}`,
-                fill: 'none',
-                class: 'rr-rail'
-            })
-        );
-    }
-
-    const height = sep ? itemY + inner.height + loopGap + sep.height + 4 : returnY + 8;
-    return { width, height, entryY: trunkY, exitY: trunkY, svg: parts.join('') };
+    const loopBack = buildLoopReturnPaths(width, trunkY, itemY + inner.height, sep);
+    parts.push(loopBack.svg);
+    return { width, height: loopBack.height, entryY: trunkY, exitY: trunkY, svg: parts.join('') };
 }
 
 function layoutRepeat(node: IRailroadRepeatNode, opts: IRailroadRenderOptions): IRailroadBox {
@@ -431,21 +444,21 @@ export function layoutNode(node: RailroadNode, options: IRailroadRenderOptions =
 export function getRailroadSvgStyles(): string {
     return [
         `.rr-rail { stroke: ${RAIL_STROKE}; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }`,
-        `.rr-label { font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #1e293b)); }`,
+        `.rr-label { font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #0f172a)); }`,
         `.rr-empty-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11px; fill: var(--vscode-descriptionForeground, #64748b); }`,
-        `.rr-literal { fill: var(--lark-rr-literal-bg, var(--vscode-textCodeBlock-background, #e0f2fe)); stroke: var(--lark-rr-literal-border, #0284c7); stroke-width: 1.4; }`,
-        `.rr-regex { fill: var(--lark-rr-regex-bg, #fef3c7); stroke: var(--lark-rr-regex-border, #d97706); stroke-width: 1.4; }`,
-        `.rr-char-range { fill: var(--lark-rr-range-bg, #ede9fe); stroke: var(--lark-rr-range-border, #7c3aed); stroke-width: 1.4; }`,
-        `.rr-terminal { fill: var(--lark-rr-term-bg, var(--vscode-badge-background, #dcfce7)); stroke: var(--lark-rr-term-border, #16a34a); stroke-width: 1.4; cursor: pointer; }`,
+        `.rr-literal { fill: var(--lark-rr-literal-bg, rgba(2, 132, 199, 0.16)); stroke: var(--lark-rr-literal-border, #0284c7); stroke-width: 1.4; }`,
+        `.rr-regex { fill: var(--lark-rr-regex-bg, rgba(217, 119, 6, 0.18)); stroke: var(--lark-rr-regex-border, #d97706); stroke-width: 1.4; }`,
+        `.rr-char-range { fill: var(--lark-rr-range-bg, rgba(124, 58, 237, 0.16)); stroke: var(--lark-rr-range-border, #7c3aed); stroke-width: 1.4; }`,
+        `.rr-terminal { fill: var(--lark-rr-term-bg, rgba(22, 163, 74, 0.16)); stroke: var(--lark-rr-term-border, #16a34a); stroke-width: 1.4; cursor: pointer; }`,
         `.rr-stdlib { stroke-dasharray: 4 2; }`,
         `.rr-nonterminal { fill: var(--lark-rr-rule-bg, var(--vscode-editorWidget-background, #f1f5f9)); stroke: var(--lark-rr-rule-border, var(--vscode-focusBorder, #2563eb)); stroke-width: 1.5; cursor: pointer; }`,
         `.rr-nonterminal:focus-visible { outline: 2px solid var(--vscode-focusBorder, #2563eb); outline-offset: 2px; }`,
         `.rr-nonterminal:hover rect { stroke-width: 2.3; }`,
-        `.rr-template-compact { fill: var(--lark-rr-tpl-bg, #fae8ff); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.4; stroke-dasharray: 3 2; cursor: pointer; }`,
-        `.rr-template-frame { fill: rgba(162, 28, 175, 0.06); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.2; stroke-dasharray: 5 3; }`,
-        `.rr-repeat-frame { fill: rgba(100, 116, 139, 0.06); stroke: ${RAIL_STROKE}; stroke-width: 1.2; stroke-dasharray: 4 3; }`,
+        `.rr-template-compact { fill: var(--lark-rr-tpl-bg, rgba(162, 28, 175, 0.16)); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.4; stroke-dasharray: 3 2; cursor: pointer; }`,
+        `.rr-template-frame { fill: rgba(162, 28, 175, 0.08); stroke: var(--lark-rr-tpl-border, #a21caf); stroke-width: 1.2; stroke-dasharray: 5 3; }`,
+        `.rr-repeat-frame { fill: rgba(100, 116, 139, 0.08); stroke: ${RAIL_STROKE}; stroke-width: 1.2; stroke-dasharray: 4 3; }`,
         `.rr-badge-text { font-family: var(--vscode-font-family, system-ui, sans-serif); font-size: 10.5px; fill: var(--vscode-descriptionForeground, #475569); }`,
-        `.rr-alias { fill: var(--lark-rr-alias-bg, #e2e8f0); stroke: ${RAIL_STROKE}; stroke-width: 1.1; }`,
+        `.rr-alias { fill: var(--lark-rr-alias-bg, rgba(100, 116, 139, 0.16)); stroke: ${RAIL_STROKE}; stroke-width: 1.1; }`,
         `.rr-alias-label { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 11px; fill: var(--lark-rr-fg, var(--vscode-editor-foreground, #0f172a)); }`,
         `.rr-start-dot, .rr-end-dot { fill: ${RAIL_STROKE}; }`,
         `.rr-header { font-family: var(--vscode-editor-font-family, ui-monospace, monospace); font-size: 13px; font-weight: 600; fill: var(--vscode-editor-foreground, #0f172a); }`

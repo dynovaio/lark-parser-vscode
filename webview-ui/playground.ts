@@ -3,6 +3,7 @@ import {
     createEl,
     getVsCodeApi,
     mountSvg,
+    onActivateKey,
     wireAccessibleTabs
 } from './shared';
 
@@ -81,7 +82,9 @@ function scheduleParse(): void {
     if (debounceHandle !== undefined) {
         window.clearTimeout(debounceHandle);
     }
-    debounceHandle = window.setTimeout(postParse, 150);
+    const rawDelay = Number(inputEl.dataset.debounceMs ?? '150');
+    const delay = Number.isFinite(rawDelay) && rawDelay >= 0 ? rawDelay : 150;
+    debounceHandle = window.setTimeout(postParse, delay);
 }
 
 function highlightInputOffsets(startOffset?: number, endOffset?: number): void {
@@ -91,6 +94,46 @@ function highlightInputOffsets(startOffset?: number, endOffset?: number): void {
     const end = endOffset !== undefined && !Number.isNaN(endOffset) ? endOffset : startOffset;
     inputEl.focus();
     inputEl.setSelectionRange(Math.max(0, startOffset), Math.max(startOffset, end));
+}
+
+function bindAmbigButton(ambigBtn: SVGGElement): void {
+    const cycle = (): void => {
+        const ambigId = ambigBtn.dataset.ambigId;
+        const total = Number(ambigBtn.dataset.ambigCount ?? 1);
+        const idx = Number(ambigBtn.dataset.ambigIndex ?? 0);
+        if (ambigId && total > 1) {
+            vscode.postMessage({ type: 'selectAmbigBranch', ambigId, ambigIndex: (idx + 1) % total });
+        }
+    };
+    ambigBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        cycle();
+    });
+    onActivateKey(ambigBtn, cycle);
+}
+
+function bindTreeNode(nodeEl: SVGGElement): void {
+    const selectNode = (): void => {
+        const start = nodeEl.dataset.startOffset ? Number(nodeEl.dataset.startOffset) : undefined;
+        const end = nodeEl.dataset.endOffset ? Number(nodeEl.dataset.endOffset) : undefined;
+        highlightInputOffsets(start, end);
+        if (nodeEl.dataset.grammarUri) {
+            vscode.postMessage({
+                type: 'navigateToRange',
+                uri: nodeEl.dataset.grammarUri,
+                line: Number(nodeEl.dataset.grammarLine ?? 0),
+                character: Number(nodeEl.dataset.grammarChar ?? 0)
+            });
+        }
+    };
+    nodeEl.addEventListener('click', selectNode);
+    onActivateKey(nodeEl, selectNode);
+    nodeEl.addEventListener('dblclick', (event) => {
+        event.stopPropagation();
+        if (nodeEl.dataset.nodeId) {
+            vscode.postMessage({ type: 'toggleCollapse', nodeId: nodeEl.dataset.nodeId });
+        }
+    });
 }
 
 function renderTree(treeSvg: string): void {
@@ -103,43 +146,11 @@ function renderTree(treeSvg: string): void {
     if (!svg) {
         return;
     }
-
     for (const ambigBtn of Array.from(svg.querySelectorAll<SVGGElement>('.pt-ambig-cycle'))) {
-        ambigBtn.addEventListener('click', (event) => {
-            event.stopPropagation();
-            const ambigId = ambigBtn.dataset.ambigId;
-            const total = Number(ambigBtn.dataset.ambigCount ?? 1);
-            const idx = Number(ambigBtn.dataset.ambigIndex ?? 0);
-            if (ambigId && total > 1) {
-                vscode.postMessage({
-                    type: 'selectAmbigBranch',
-                    ambigId,
-                    ambigIndex: (idx + 1) % total
-                });
-            }
-        });
+        bindAmbigButton(ambigBtn);
     }
-
     for (const nodeEl of Array.from(svg.querySelectorAll<SVGGElement>('.pt-node'))) {
-        nodeEl.addEventListener('click', () => {
-            const start = nodeEl.dataset.startOffset ? Number(nodeEl.dataset.startOffset) : undefined;
-            const end = nodeEl.dataset.endOffset ? Number(nodeEl.dataset.endOffset) : undefined;
-            highlightInputOffsets(start, end);
-            if (nodeEl.dataset.grammarUri) {
-                vscode.postMessage({
-                    type: 'navigateToRange',
-                    uri: nodeEl.dataset.grammarUri,
-                    line: Number(nodeEl.dataset.grammarLine ?? 0),
-                    character: Number(nodeEl.dataset.grammarChar ?? 0)
-                });
-            }
-        });
-        nodeEl.addEventListener('dblclick', (event) => {
-            event.stopPropagation();
-            if (nodeEl.dataset.nodeId) {
-                vscode.postMessage({ type: 'toggleCollapse', nodeId: nodeEl.dataset.nodeId });
-            }
-        });
+        bindTreeNode(nodeEl);
     }
 }
 
@@ -289,32 +300,38 @@ document.getElementById('pg-case-run-all')?.addEventListener('click', () => {
     vscode.postMessage({ type: 'runAllCases' });
 });
 
+function handleParseResult(msg: Record<string, unknown>): void {
+    const ok = Boolean(msg.ok);
+    const cacheTag = msg.cacheHit ? ' (cached)' : '';
+    const truncTag = msg.treeTruncated ? ' [truncated]' : '';
+    statusEl.textContent = ok ? `Parsed OK${cacheTag}${truncTag}` : 'Parse error';
+    syncStartRules((msg.availableStartRules as string[]) ?? [], String(msg.startRule ?? ''));
+    const warnings = (msg.warnings as string[]) ?? [];
+    warningsEl.hidden = warnings.length === 0;
+    warningsEl.textContent = warnings.join(' ');
+    renderError((msg.error as IErrorPayload | null) ?? null);
+    renderTree(String(msg.treeSvg ?? ''));
+    renderTokens((msg.tokens as ITokenPayload[]) ?? []);
+    prettyPre.textContent = String(msg.prettyText ?? '');
+}
+
+function handleCaseResults(msg: Record<string, unknown>): void {
+    const results = (msg.results as Array<{ name: string; pass: boolean; detail: string }>) ?? [];
+    const nodes = results.map((r) =>
+        createEl('span', r.pass ? 'case-pass' : 'case-fail', `${r.pass ? '✔' : '✘'} ${r.name} (${r.detail})`)
+    );
+    caseResultsEl.replaceChildren(...nodes);
+}
+
 window.addEventListener('message', (event) => {
     const msg = event.data as Record<string, unknown>;
-    if (msg.type === 'result') {
-        const ok = Boolean(msg.ok);
-        statusEl.textContent = ok
-            ? `Parsed OK${msg.cacheHit ? ' (cached)' : ''}${msg.treeTruncated ? ' [truncated]' : ''}`
-            : 'Parse error';
-        syncStartRules((msg.availableStartRules as string[]) ?? [], String(msg.startRule ?? ''));
-        const warnings = (msg.warnings as string[]) ?? [];
-        warningsEl.hidden = warnings.length === 0;
-        warningsEl.textContent = warnings.join(' ');
-        renderError((msg.error as IErrorPayload | null) ?? null);
-        renderTree(String(msg.treeSvg ?? ''));
-        renderTokens((msg.tokens as ITokenPayload[]) ?? []);
-        prettyPre.textContent = String(msg.prettyText ?? '');
-    } else if (msg.type === 'treeUpdate') {
-        renderTree(String(msg.treeSvg ?? ''));
-    } else if (msg.type === 'cases') {
-        renderCases((msg.cases as ISavedCase[]) ?? []);
-    } else if (msg.type === 'caseResults') {
-        const results = (msg.results as Array<{ name: string; pass: boolean; detail: string }>) ?? [];
-        const nodes = results.map((r) =>
-            createEl('span', r.pass ? 'case-pass' : 'case-fail', `${r.pass ? '✔' : '✘'} ${r.name} (${r.detail})`)
-        );
-        caseResultsEl.replaceChildren(...nodes);
-    }
+    const handlers: Readonly<Record<string, () => void>> = {
+        result: () => handleParseResult(msg),
+        treeUpdate: () => renderTree(String(msg.treeSvg ?? '')),
+        cases: () => renderCases((msg.cases as ISavedCase[]) ?? []),
+        caseResults: () => handleCaseResults(msg)
+    };
+    handlers[String(msg.type)]?.();
 });
 
 vscode.postMessage({ type: 'ready' });
