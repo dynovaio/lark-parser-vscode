@@ -7,10 +7,13 @@ import {
     ExtensionContext,
     OutputChannel,
     ProgressLocation,
+    Range,
     window,
-    workspace
+    workspace,
+    WorkspaceEdit
 } from 'vscode';
 import {
+    DidChangeConfigurationNotification,
     Executable,
     LanguageClient,
     LanguageClientOptions,
@@ -19,11 +22,26 @@ import {
     State,
     TransportKind
 } from 'vscode-languageclient/node';
+import { ISerializedRange } from './commands';
 import { extensionLogger } from './logger';
 import { ILarkImportEntryPayload } from './providers/LarkImportProvider';
+import {
+    ILarkImprovementPayload,
+    ImprovementDismissalStore
+} from './providers/LarkImprovementProvider';
 import { PythonEnvironment } from './python';
 import { getDocumentSelector } from './utils';
 import { getWorkspaceRoot } from './workspace';
+
+function serializeRange(range: Range | ISerializedRange): ISerializedRange {
+    if (range instanceof Range) {
+        return {
+            start: { line: range.start.line, character: range.start.character },
+            end: { line: range.end.line, character: range.end.character }
+        };
+    }
+    return range;
+}
 
 export class LarkClient implements Disposable {
     private client?: LanguageClient;
@@ -41,7 +59,8 @@ export class LarkClient implements Disposable {
         private environment: PythonEnvironment,
         private middleware: Middleware,
         private outputChannel: OutputChannel,
-        private traceOutputChannel: OutputChannel
+        private traceOutputChannel: OutputChannel,
+        private dismissalStore?: ImprovementDismissalStore
     ) {}
 
     public isRunning(): boolean {
@@ -106,25 +125,54 @@ export class LarkClient implements Disposable {
         };
     }
 
-    async getClientOptions(): Promise<LanguageClientOptions> {
+    public buildServerSettings(): Record<string, unknown> {
         const config = workspace.getConfiguration('lark');
-        const importPaths = config.get<string[]>('grammar.importPaths', []);
-        const codeLensReferencesEnabled = config.get<boolean>('codeLens.references.enabled', true);
+        return {
+            lark: {
+                grammar: {
+                    importPaths: config.get<string[]>('grammar.importPaths', [])
+                },
+                codeLens: {
+                    references: {
+                        enabled: config.get<boolean>('codeLens.references.enabled', true)
+                    },
+                    improvements: {
+                        enabled: config.get<boolean>('codeLens.improvements.enabled', true)
+                    }
+                },
+                analysis: {
+                    parser: config.get<string>('analysis.parser', 'earley'),
+                    startRules: config.get<string[]>('analysis.startRules', ['start']),
+                    diagnosticsDebounce: config.get<number>('analysis.diagnosticsDebounce', 100),
+                    modelDebounce: config.get<number>('analysis.modelDebounce', 300)
+                },
+                format: config.get<Record<string, unknown>>('format', {}),
+                improvements: {
+                    dismissed: this.dismissalStore?.getAll() ?? {}
+                }
+            }
+        };
+    }
 
+    async syncServerConfiguration(): Promise<void> {
+        if (!this.client || !this.isRunning()) {
+            return;
+        }
+        try {
+            await this.client.sendNotification(DidChangeConfigurationNotification.type, {
+                settings: this.buildServerSettings()
+            });
+        } catch (error) {
+            extensionLogger.debug(
+                `Error sending workspace/didChangeConfiguration: ${(error as Error).message}`
+            );
+        }
+    }
+
+    async getClientOptions(): Promise<LanguageClientOptions> {
         return {
             documentSelector: getDocumentSelector(),
-            initializationOptions: {
-                lark: {
-                    grammar: {
-                        importPaths
-                    },
-                    codeLens: {
-                        references: {
-                            enabled: codeLensReferencesEnabled
-                        }
-                    }
-                }
-            },
+            initializationOptions: this.buildServerSettings(),
             synchronize: {
                 fileEvents: workspace.createFileSystemWatcher('**/*.lark'),
                 configurationSection: 'lark'
@@ -151,6 +199,58 @@ export class LarkClient implements Disposable {
                 `Error requesting lark/documentImports for ${uri}: ${(error as Error).message}`
             );
             return [];
+        }
+    }
+
+    async getDocumentImprovements(uri: string): Promise<ILarkImprovementPayload[]> {
+        if (!this.client || !this.isRunning()) {
+            return [];
+        }
+
+        try {
+            const response = await this.client.sendRequest<ILarkImprovementPayload[]>(
+                'lark/documentImprovements',
+                { textDocument: { uri } }
+            );
+            return Array.isArray(response) ? response : [];
+        } catch (error) {
+            extensionLogger.debug(
+                `Error requesting lark/documentImprovements for ${uri}: ${(error as Error).message}`
+            );
+            return [];
+        }
+    }
+
+    async getRefactoringEdits(
+        uri: string,
+        action: string,
+        range: Range | ISerializedRange,
+        options?: Record<string, unknown>
+    ): Promise<WorkspaceEdit | undefined> {
+        if (!this.client || !this.isRunning()) {
+            return undefined;
+        }
+
+        try {
+            const rawEdit = await this.client.sendRequest<unknown>('lark/refactoringEdits', {
+                textDocument: { uri },
+                action,
+                range: serializeRange(range),
+                options: options ?? {}
+            });
+            if (!rawEdit) {
+                return undefined;
+            }
+            return await this.client.protocol2CodeConverter.asWorkspaceEdit(
+                rawEdit as Parameters<
+                    typeof this.client.protocol2CodeConverter.asWorkspaceEdit
+                >[0]
+            );
+        } catch (error) {
+            extensionLogger.error(
+                `Error requesting lark/refactoringEdits (${action}) for ${uri}: ${(error as Error).message}`
+            );
+            return undefined;
         }
     }
 

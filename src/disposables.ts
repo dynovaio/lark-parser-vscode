@@ -11,11 +11,20 @@ import {
 import { LarkClient } from './language-server';
 import { extensionLogger } from './logger';
 import { LarkImportProvider } from './providers/LarkImportProvider';
+import { LarkImprovementProvider } from './providers/LarkImprovementProvider';
 import { LarkRuleProvider } from './providers/LarkRuleProvider';
 import { LarkTerminalProvider } from './providers/LarkTerminalProvider';
 import { getLanguageInfo } from './settings';
 
-const SYMBOL_REFRESH_DEBOUNCE_MS = 250;
+const MIN_SYMBOL_REFRESH_DEBOUNCE_MS = 250;
+const MODEL_DEBOUNCE_SAFETY_MARGIN_MS = 80;
+
+function getRefreshDebounceMs(): number {
+    const modelDebounceMs = workspace
+        .getConfiguration('lark')
+        .get<number>('analysis.modelDebounce', 300);
+    return Math.max(MIN_SYMBOL_REFRESH_DEBOUNCE_MS, modelDebounceMs + MODEL_DEBOUNCE_SAFETY_MARGIN_MS);
+}
 
 export interface ISymbolViewsSyncController extends Disposable {
     refresh(): Promise<void>;
@@ -32,7 +41,8 @@ export function registerSymbolViewsSyncDisposable(
     client: LarkClient,
     ruleProvider: LarkRuleProvider,
     terminalProvider: LarkTerminalProvider,
-    importProvider: LarkImportProvider
+    importProvider: LarkImportProvider,
+    improvementProvider: LarkImprovementProvider
 ): ISymbolViewsSyncController {
     let debounceTimer: NodeJS.Timeout | undefined;
 
@@ -47,6 +57,7 @@ export function registerSymbolViewsSyncDisposable(
         ruleProvider.clear();
         terminalProvider.clear();
         importProvider.clear();
+        improvementProvider.clear();
     };
 
     const refreshActiveEditorSymbols = async (): Promise<void> => {
@@ -62,12 +73,13 @@ export function registerSymbolViewsSyncDisposable(
         const targetUriStr = targetDoc.uri.toString();
 
         try {
-            const [symbols, imports] = await Promise.all([
+            const [symbols, imports, improvements] = await Promise.all([
                 commands.executeCommand<(DocumentSymbol | SymbolInformation)[] | undefined>(
                     'vscode.executeDocumentSymbolProvider',
                     targetDoc.uri
                 ),
-                client.getDocumentImports(targetUriStr)
+                client.getDocumentImports(targetUriStr),
+                client.getDocumentImprovements(targetUriStr)
             ]);
 
             if (
@@ -81,9 +93,10 @@ export function registerSymbolViewsSyncDisposable(
             ruleProvider.captureChildren(targetDoc, resolvedSymbols);
             terminalProvider.captureChildren(targetDoc, resolvedSymbols);
             importProvider.captureImports(targetDoc, imports);
+            improvementProvider.captureImprovements(targetDoc, improvements);
         } catch (error) {
             extensionLogger.debug(
-                `Error refreshing document symbols and imports for tree views: ${(error as Error).message}`
+                `Error refreshing document symbols, imports, and improvements for tree views: ${(error as Error).message}`
             );
         }
     };
@@ -110,7 +123,7 @@ export function registerSymbolViewsSyncDisposable(
         debounceTimer = setTimeout(() => {
             debounceTimer = undefined;
             void refreshActiveEditorSymbols();
-        }, SYMBOL_REFRESH_DEBOUNCE_MS);
+        }, getRefreshDebounceMs());
     });
 
     const runningStateDisposable = client.onDidChangeRunningState((isRunning) => {

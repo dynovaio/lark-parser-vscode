@@ -11,9 +11,15 @@ import { LarkClient } from './language-server';
 import { extensionLogger, extensionOutputChannel, extensionTraceOutputChannel } from './logger';
 import { LarkFallbackFormattingController } from './providers/LarkFallbackFormattingProvider';
 import { LarkImportNode, LarkImportProvider } from './providers/LarkImportProvider';
+import {
+    ImprovementDismissalStore,
+    LarkImprovementItem,
+    LarkImprovementProvider
+} from './providers/LarkImprovementProvider';
 import { LarkRule, LarkRuleProvider } from './providers/LarkRuleProvider';
 import { LarkTerminal, LarkTerminalProvider } from './providers/LarkTerminalProvider';
 import { PythonEnvironment, PythonExtension, PythonInterpreter } from './python';
+import { appendInteractiveCodeActions, registerRefactoringCommands } from './refactoring';
 import { getLanguageServerInfo } from './settings';
 
 let larkClient: LarkClient | undefined;
@@ -50,6 +56,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         larkImportProvider
     );
 
+    const dismissalStore = new ImprovementDismissalStore(context);
+    const larkImprovementProvider = new LarkImprovementProvider(
+        context.extensionUri,
+        dismissalStore,
+        initialDocument
+    );
+    const populateImprovementViewDisposable = registerPopulateViewDisposable<LarkImprovementItem>(
+        'lark.improvements',
+        larkImprovementProvider
+    );
+
     const client = new LarkClient(
         context,
         pythonEnvironment,
@@ -61,10 +78,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
                 larkRuleProvider.captureChildren(document, response ?? []);
 
                 return response;
+            },
+            provideCodeActions: async (document, range, codeActionContext, token, next) => {
+                const response = await next(document, range, codeActionContext, token);
+                return appendInteractiveCodeActions(
+                    range,
+                    codeActionContext,
+                    response,
+                    languageServerModule
+                );
             }
         },
         extensionOutputChannel,
-        extensionTraceOutputChannel
+        extensionTraceOutputChannel,
+        dismissalStore
     );
     larkClient = client;
 
@@ -79,7 +106,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         client,
         larkRuleProvider,
         larkTerminalProvider,
-        larkImportProvider
+        larkImportProvider,
+        larkImprovementProvider
     );
 
     let lifecycleChain: Promise<void> = Promise.resolve();
@@ -112,14 +140,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const revealRangeCommand = registerRevealRangeCommand(languageServerModule);
     const showReferencesCommand = registerShowReferencesCommand(languageServerModule);
     const openImportedGrammarCommand = registerOpenImportedGrammarCommand(languageServerModule);
+    const refactoringCommands = registerRefactoringCommands(
+        languageServerModule,
+        client,
+        larkImprovementProvider,
+        dismissalStore,
+        () => symbolViewsSyncDisposable.refresh()
+    );
 
     const configurationDisposable = vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('lark.server')) {
             void reloadLanguageServer('lark.server configuration changed');
-        } else if (event.affectsConfiguration('lark.grammar.importPaths')) {
-            setTimeout(() => {
-                void symbolViewsSyncDisposable.refresh();
-            }, 150);
+        } else if (
+            event.affectsConfiguration('lark.grammar.importPaths') ||
+            event.affectsConfiguration('lark.analysis') ||
+            event.affectsConfiguration('lark.codeLens.improvements.enabled')
+        ) {
+            void client.syncServerConfiguration().then(() => {
+                setTimeout(() => {
+                    void symbolViewsSyncDisposable.refresh();
+                }, 150);
+            });
         }
     });
 
@@ -130,15 +171,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         larkTerminalProvider,
         larkRuleProvider,
         larkImportProvider,
+        larkImprovementProvider,
         populateTerminalViewDisposable,
         populateRuleViewDisposable,
         populateImportViewDisposable,
+        populateImprovementViewDisposable,
         symbolViewsSyncDisposable,
         showLogsCommand,
         restartCommand,
         revealRangeCommand,
         showReferencesCommand,
         openImportedGrammarCommand,
+        ...refactoringCommands,
         configurationDisposable
     );
 

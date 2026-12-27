@@ -109,7 +109,7 @@ function createJsonRpcSession(child: ReturnType<typeof spawn>) {
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.7.0) and formatter (0.4.0)', () => {
+    it('reports expected bundled versions for language server (0.8.0) and formatter (0.4.0)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -119,7 +119,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
             { encoding: 'utf8' }
         ).trim();
 
-        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.7.0');
+        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.8.0');
         assert.strictEqual(fmtVersion, '0.4.0');
     });
 
@@ -194,7 +194,183 @@ describe('Bundled Python Bridges and Static Assets', () => {
         }
     });
 
-    it('communicates with bundled LSP 0.7.0 over JSON-RPC stdio including imports, folding, and semantic tokens', async () => {
+    it('applies --fallback-config-json only when no project formatter config exists', () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-fmt-fb-'));
+        try {
+            const samplePath = path.join(tmpDir, 'grammar.lark');
+            const fallbackJson = JSON.stringify({
+                alignColons: 'none',
+                commentStyle: '#'
+            });
+
+            const fallbackRes = runFormatterBridge('// header\nlong_rule: "a"\nx: "b"\n', [
+                '--source-path',
+                samplePath,
+                '--fallback-config-json',
+                fallbackJson
+            ]);
+            assert.strictEqual(fallbackRes.ok, true);
+            assert.strictEqual(fallbackRes.edits.length, 1);
+            assert.ok(fallbackRes.edits[0].newText.includes('# header'));
+            assert.ok(fallbackRes.edits[0].newText.includes('long_rule: "a"'));
+            assert.ok(fallbackRes.edits[0].newText.includes('x: "b"'));
+
+            // .lark-formatter.toml must take precedence over --fallback-config-json
+            fs.writeFileSync(
+                path.join(tmpDir, '.lark-formatter.toml'),
+                'align_colons = "trailing"\ncomment_style = "//"\n',
+                'utf8'
+            );
+            const overrideRes = runFormatterBridge('# header\nlong_rule: "a"\nx: "b"\n', [
+                '--source-path',
+                samplePath,
+                '--fallback-config-json',
+                fallbackJson
+            ]);
+            assert.strictEqual(overrideRes.ok, true);
+            assert.strictEqual(overrideRes.edits.length, 1);
+            assert.ok(overrideRes.edits[0].newText.includes('// header'));
+            assert.ok(overrideRes.edits[0].newText.includes('x         : "b"'));
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+        }
+    });
+
+    it('queries codeAction, documentImprovements, and refactoringEdits on bundled LSP 0.8.0', async () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-phase2-'));
+        const quickFixPath = path.join(tmpDir, 'quickfix.lark');
+        const quickFixUri = pathToFileURL(quickFixPath).toString();
+        const quickFixText = ['start: NUMBER', ''].join('\n');
+        fs.writeFileSync(quickFixPath, quickFixText, 'utf8');
+
+        const grammarPath = path.join(tmpDir, 'phase2.lark');
+        const grammarUri = pathToFileURL(grammarPath).toString();
+        const grammarText = [
+            '%import common.NUMBER',
+            'start: expr',
+            'expr: term "+" term | term "-" term',
+            'term: NUMBER',
+            ''
+        ].join('\n');
+        fs.writeFileSync(grammarPath, grammarText, 'utf8');
+
+        const child = spawn('python3', [ENTRYPOINT_LS], {
+            cwd: tmpDir,
+            stdio: ['pipe', 'pipe', 'pipe']
+        });
+        const { sendRpc, waitForMessage } = createJsonRpcSession(child);
+
+        try {
+            sendRpc({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'initialize',
+                params: {
+                    processId: process.pid,
+                    rootUri: pathToFileURL(tmpDir).toString(),
+                    initializationOptions: {
+                        lark: {
+                            analysis: {
+                                diagnosticsDebounce: 0,
+                                modelDebounce: 0
+                            }
+                        }
+                    },
+                    capabilities: {}
+                }
+            });
+            await waitForMessage((m) => m.id === 1);
+            sendRpc({ jsonrpc: '2.0', method: 'initialized', params: {} });
+            sendRpc({
+                jsonrpc: '2.0',
+                method: 'textDocument/didOpen',
+                params: {
+                    textDocument: {
+                        uri: quickFixUri,
+                        languageId: 'lark',
+                        version: 1,
+                        text: quickFixText
+                    }
+                }
+            });
+            sendRpc({
+                jsonrpc: '2.0',
+                method: 'textDocument/didOpen',
+                params: {
+                    textDocument: {
+                        uri: grammarUri,
+                        languageId: 'lark',
+                        version: 1,
+                        text: grammarText
+                    }
+                }
+            });
+            await waitForMessage(
+                (m) =>
+                    m.method === 'textDocument/publishDiagnostics' &&
+                    (m.params as { uri?: string })?.uri === grammarUri
+            );
+            await new Promise((resolve) => setTimeout(resolve, 150));
+
+            sendRpc({
+                jsonrpc: '2.0',
+                id: 2,
+                method: 'textDocument/codeAction',
+                params: {
+                    textDocument: { uri: quickFixUri },
+                    range: {
+                        start: { line: 0, character: 7 },
+                        end: { line: 0, character: 13 }
+                    },
+                    context: { diagnostics: [] }
+                }
+            });
+            const actionsRes = await waitForMessage((m) => m.id === 2);
+            const actions = actionsRes.result as Array<{ title: string }>;
+            assert.ok(Array.isArray(actions) && actions.length > 0);
+            assert.ok(actions.some((a) => a.title.includes("Import 'NUMBER' from 'common'")));
+
+            sendRpc({
+                jsonrpc: '2.0',
+                id: 3,
+                method: 'lark/documentImprovements',
+                params: { textDocument: { uri: grammarUri } }
+            });
+            const impRes = await waitForMessage((m) => m.id === 3);
+            const improvements = impRes.result as Array<{ id: string; action: string }>;
+            assert.ok(Array.isArray(improvements) && improvements.length > 0);
+
+            sendRpc({
+                jsonrpc: '2.0',
+                id: 4,
+                method: 'lark/refactoringEdits',
+                params: {
+                    textDocument: { uri: grammarUri },
+                    action: 'extract_rule',
+                    range: {
+                        start: { line: 2, character: 6 },
+                        end: { line: 2, character: 14 }
+                    },
+                    options: { newName: 'term_plus', replaceAll: false }
+                }
+            });
+            const editRes = await waitForMessage((m) => m.id === 4);
+            const wsEdit = editRes.result as {
+                changes?: Record<string, Array<{ newText: string }>>;
+            };
+            assert.ok(wsEdit && wsEdit.changes && Array.isArray(wsEdit.changes[grammarUri]));
+            assert.ok(wsEdit.changes[grammarUri].some((e) => e.newText.includes('term_plus')));
+
+            sendRpc({ jsonrpc: '2.0', id: 5, method: 'shutdown', params: null });
+            await waitForMessage((m) => m.id === 5);
+            sendRpc({ jsonrpc: '2.0', method: 'exit', params: null });
+        } finally {
+            child.kill();
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+        }
+    });
+
+    it('communicates with bundled LSP 0.8.0 over JSON-RPC stdio including imports, folding, and semantic tokens', async () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-vscode-lsp-'));
         const grammarPath = path.join(tmpDir, 'sample.lark');
         const grammarUri = pathToFileURL(grammarPath).toString();
@@ -392,6 +568,10 @@ describe('Bundled Python Bridges and Static Assets', () => {
 
         assert.ok(fs.existsSync(path.join(ROOT_DIR, 'images', '_lark_view_import_dark.svg')));
         assert.ok(fs.existsSync(path.join(ROOT_DIR, 'images', '_lark_view_import_light.svg')));
+        assert.ok(fs.existsSync(path.join(ROOT_DIR, 'images', '_lark_view_improvement_dark.svg')));
+        assert.ok(
+            fs.existsSync(path.join(ROOT_DIR, 'images', '_lark_view_improvement_light.svg'))
+        );
 
         const langContrib = (
             PACKAGE_JSON.contributes.languages as Array<{ firstLine?: string }>
@@ -402,7 +582,12 @@ describe('Bundled Python Bridges and Static Assets', () => {
         const views = (
             PACKAGE_JSON.contributes.views as Record<string, Array<{ id: string }>>
         )['lark-view'].map((v) => v.id);
-        assert.deepStrictEqual(views, ['lark.rules', 'lark.terminals', 'lark.imports']);
+        assert.deepStrictEqual(views, [
+            'lark.rules',
+            'lark.terminals',
+            'lark.imports',
+            'lark.improvements'
+        ]);
 
         const semanticScopes = (
             PACKAGE_JSON.contributes.semanticTokenScopes as Array<{
@@ -429,5 +614,12 @@ describe('Bundled Python Bridges and Static Assets', () => {
         ).properties;
         assert.ok('lark.grammar.importPaths' in configProps);
         assert.ok('lark.codeLens.references.enabled' in configProps);
+        assert.ok('lark.codeLens.improvements.enabled' in configProps);
+        assert.ok('lark.analysis.parser' in configProps);
+        assert.ok('lark.analysis.startRules' in configProps);
+        assert.ok('lark.analysis.diagnosticsDebounce' in configProps);
+        assert.ok('lark.analysis.modelDebounce' in configProps);
+        assert.ok('lark.format.alignColons' in configProps);
+        assert.ok('lark.format.commentStyle' in configProps);
     });
 });
