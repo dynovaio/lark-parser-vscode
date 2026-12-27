@@ -1,5 +1,6 @@
 .*
 
+!.codacy.yml
 !.cz.toml
 !.editorconfig
 !.gitattributes
