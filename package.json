@@ -239,7 +239,7 @@
         "watch-tests": "tsc -p . -w --outDir out",
         "pretest": "pnpm run bundle:python && pnpm run compile-tests && pnpm run compile",
         "check-types": "tsc --noEmit",
-        "lint": "eslint src",
+        "lint": "eslint src scripts _site/plugins esbuild.mjs eslint.config.mjs .vscode-test.mjs --max-warnings=0",
         "lint:docs": "markdownlint-cli2 \"README.md\" \"CONTRIBUTING.md\" \"CODE_OF_CONDUCT.md\" \"docs/**/*.md\"",
         "docs:build": "node scripts/run-myst.mjs build --html",
         "docs:start": "node scripts/run-myst.mjs start",
