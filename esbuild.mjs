@@ -77,7 +77,8 @@ async function main() {
         entryPoints: [
             'webview-ui/railroad.ts',
             'webview-ui/graph.ts',
-            'webview-ui/playground.ts'
+            'webview-ui/playground.ts',
+            'webview-ui/sentences.ts'
         ],
         format: 'iife',
         platform: 'browser',

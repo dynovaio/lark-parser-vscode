@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { registerCodegenCommands } from './codegen/pythonCodegen';
 import {
     registerOpenImportedGrammarCommand,
     registerRestartCommand,
@@ -6,9 +7,11 @@ import {
     registerShowLogsCommand,
     registerShowReferencesCommand
 } from './commands';
+import { registerLarkDebugger } from './debug/LarkDebugConfigurationProvider';
 import { registerPopulateViewDisposable, registerSymbolViewsSyncDisposable } from './disposables';
 import { LarkClient } from './language-server';
 import { extensionLogger, extensionOutputChannel, extensionTraceOutputChannel } from './logger';
+import { LarkAliasProvider, LarkAliasTreeElement } from './providers/LarkAliasProvider';
 import { LarkFallbackFormattingController } from './providers/LarkFallbackFormattingProvider';
 import { LarkImportNode, LarkImportProvider } from './providers/LarkImportProvider';
 import {
@@ -56,6 +59,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const populateImportViewDisposable = registerPopulateViewDisposable<LarkImportNode>(
         'lark.imports',
         larkImportProvider
+    );
+
+    const larkAliasProvider = new LarkAliasProvider(context.extensionUri, initialDocument);
+    const populateAliasViewDisposable = registerPopulateViewDisposable<LarkAliasTreeElement>(
+        'lark.aliases',
+        larkAliasProvider
     );
 
     const dismissalStore = new ImprovementDismissalStore(context);
@@ -109,7 +118,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         larkRuleProvider,
         larkTerminalProvider,
         larkImportProvider,
-        larkImprovementProvider
+        larkImprovementProvider,
+        larkAliasProvider
     );
 
     let lifecycleChain: Promise<void> = Promise.resolve();
@@ -150,6 +160,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         () => symbolViewsSyncDisposable.refresh()
     );
     const testExplorer = registerLarkTestController(context, languageServerModule, client);
+    const codegenCommands = registerCodegenCommands(languageServerModule, client);
+    const debuggerDisposables = registerLarkDebugger(context, languageServerModule, client);
     const webviewCommands = registerWebviewCommands(
         context,
         languageServerModule,
@@ -182,10 +194,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         larkTerminalProvider,
         larkRuleProvider,
         larkImportProvider,
+        larkAliasProvider,
         larkImprovementProvider,
         populateTerminalViewDisposable,
         populateRuleViewDisposable,
         populateImportViewDisposable,
+        populateAliasViewDisposable,
         populateImprovementViewDisposable,
         symbolViewsSyncDisposable,
         showLogsCommand,
@@ -195,6 +209,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         openImportedGrammarCommand,
         ...refactoringCommands,
         ...testExplorer.disposables,
+        ...codegenCommands,
+        ...debuggerDisposables,
         ...webviewCommands,
         configurationDisposable
     );

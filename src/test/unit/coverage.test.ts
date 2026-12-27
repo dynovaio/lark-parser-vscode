@@ -144,10 +144,24 @@ describe('CI/CD Coverage and JUnit Reporting Configuration', () => {
     });
 
     it('excludes pure-type types.ts files and verifies they emit zero runtime exports', () => {
-        const compiledTypesPath = path.join(ROOT_DIR, 'out', 'visualization', 'types.js');
-        assert.ok(fs.existsSync(compiledTypesPath));
-        const loaded = require(compiledTypesPath) as Record<string, unknown>;
-        assert.deepStrictEqual(Object.keys(loaded), []);
+        const findCompiledTypes = (dir: string): string[] => {
+            const matches: string[] = [];
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    matches.push(...findCompiledTypes(full));
+                } else if (entry.name === 'types.js') {
+                    matches.push(full);
+                }
+            }
+            return matches;
+        };
+        const typeFiles = findCompiledTypes(path.join(ROOT_DIR, 'out'));
+        assert.ok(typeFiles.length >= 3, `Expected at least 3 compiled types.js files, found ${typeFiles.length}`);
+        for (const compiledTypesPath of typeFiles) {
+            const loaded = require(compiledTypesPath) as Record<string, unknown>;
+            assert.deepStrictEqual(Object.keys(loaded), [], `${compiledTypesPath} must emit zero runtime exports`);
+        }
 
         const scriptUrl = pathToFileURL(path.join(ROOT_DIR, 'scripts', 'run-coverage.mjs')).toString();
         const typeSrc = path.join(ROOT_DIR, 'src', 'visualization', 'types.ts');
