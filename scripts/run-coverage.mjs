@@ -198,7 +198,7 @@ async function main() {
         } catch (error) {
             if (fs.existsSync(e2eJunitPath)) {
                 const rawXml = fs.readFileSync(e2eJunitPath, 'utf8');
-                const failures = rawXml.match(/<testcase\b[^>]*>[\s\S]*?<failure[\s\S]*?<\/testcase>/g) ?? [];
+                const failures = rawXml.match(/<testcase\b[^>]*>(?:(?!<\/testcase>)[\s\S])*?<failure[\s\S]*?<\/testcase>/g) ?? [];
                 for (const block of failures) {
                     console.error(`[coverage] E2E failure:\n${block}`);
                 }
