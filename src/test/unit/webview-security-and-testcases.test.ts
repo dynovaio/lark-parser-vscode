@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { describe, it } from 'node:test';
 import {
     deleteTestCase,
+    listTestCaseFiles,
     loadTestCases,
     resolveTestCaseFilePath,
     sanitizeGrammarKey,
@@ -127,14 +128,30 @@ describe('testCaseStore', () => {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         }
     });
+
+    it('lists only .json test case files safely inside .vscode/lark-tests', () => {
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-list-cases-'));
+        try {
+            assert.deepEqual(listTestCaseFiles(tmpRoot), []);
+            const dir = path.join(tmpRoot, '.vscode', 'lark-tests');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'calc.json'), '[]', 'utf8');
+            fs.writeFileSync(path.join(dir, 'alpha.json'), '[]', 'utf8');
+            fs.writeFileSync(path.join(dir, 'notes.txt'), 'ignore', 'utf8');
+            assert.deepEqual(listTestCaseFiles(tmpRoot), ['alpha', 'calc']);
+        } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    });
 });
 
 describe('static DOM security scan', () => {
-    it('contains zero unsafe DOM sinks in webview-ui, src/webviews, and src/visualization', () => {
+    it('contains zero unsafe DOM sinks in webview-ui, src/webviews, src/testing, and src/visualization', () => {
         const root = path.resolve(__dirname, '..', '..', '..');
         const files = [
             ...collectSourceFiles(path.join(root, 'webview-ui')),
             ...collectSourceFiles(path.join(root, 'src', 'webviews')),
+            ...collectSourceFiles(path.join(root, 'src', 'testing')),
             ...collectSourceFiles(path.join(root, 'src', 'visualization'))
         ];
         assert.ok(files.length > 0);

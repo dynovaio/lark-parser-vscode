@@ -4,7 +4,8 @@ import {
     getVsCodeApi,
     mountSvg,
     onActivateKey,
-    wireAccessibleTabs
+    wireAccessibleTabs,
+    wireDisclosurePopover
 } from './shared';
 
 interface ITokenPayload {
@@ -26,21 +27,14 @@ interface IErrorPayload {
     context: string;
 }
 
-interface ISavedCase {
-    id: string;
-    name: string;
-    startRule: string;
-    parser: 'earley' | 'lalr';
-    lexer: string;
-    ambiguity: 'resolve' | 'explicit';
-    keepAllTokens: boolean;
-    maybePlaceholders: boolean;
-    input: string;
-}
-
 const vscode = getVsCodeApi();
+const sourcePill = document.getElementById('pg-source-pill')!;
+const openEditorBtn = document.getElementById('pg-open-editor') as HTMLButtonElement;
+const unlinkBtn = document.getElementById('pg-unlink-input') as HTMLButtonElement;
+const inlinePane = document.getElementById('pg-inline-pane')!;
 const startSelect = document.getElementById('pg-start') as HTMLSelectElement;
-const parserSelect = document.getElementById('pg-parser') as HTMLSelectElement;
+const earleyBtn = document.getElementById('pg-parser-earley') as HTMLButtonElement;
+const lalrBtn = document.getElementById('pg-parser-lalr') as HTMLButtonElement;
 const lexerSelect = document.getElementById('pg-lexer') as HTMLSelectElement;
 const ambiguitySelect = document.getElementById('pg-ambiguity') as HTMLSelectElement;
 const keepTokensChk = document.getElementById('pg-keep-tokens') as HTMLInputElement;
@@ -54,23 +48,33 @@ const tokensBody = document.getElementById('pg-tokens-body')!;
 const prettyPre = document.getElementById('pg-pretty-pre')!;
 const layoutSelect = document.getElementById('pg-layout') as HTMLSelectElement;
 const orientSelect = document.getElementById('pg-orient') as HTMLSelectElement;
+const ambigWrap = document.getElementById('pg-ambig-wrap')!;
 const showAllAmbigChk = document.getElementById('pg-show-all-ambig') as HTMLInputElement;
-const caseSelect = document.getElementById('pg-case-select') as HTMLSelectElement;
-const caseNameInput = document.getElementById('pg-case-name') as HTMLInputElement;
-const caseResultsEl = document.getElementById('pg-case-results')!;
-const zoom = attachZoomController(treeStage);
+const zoomPctEl = document.getElementById('pg-zoom-pct')!;
 
-let savedCases: ISavedCase[] = [];
+const zoom = attachZoomController(treeStage, (scale) => {
+    zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
+});
+wireDisclosurePopover(document.getElementById('pg-options-btn'), document.getElementById('pg-options-panel'));
+const closeExportMenu = wireDisclosurePopover(document.getElementById('pg-export-btn'), document.getElementById('pg-export-menu'));
+wireAccessibleTabs(document.querySelector('[role="tablist"]')!, () => undefined);
+
+let activeParser: 'earley' | 'lalr' = 'earley';
+let isLinked = false;
 let debounceHandle: number | undefined;
 
-wireAccessibleTabs(document.querySelector('[role="tablist"]')!, () => undefined);
+function setParserMode(mode: 'earley' | 'lalr'): void {
+    activeParser = mode;
+    earleyBtn.setAttribute('aria-checked', mode === 'earley' ? 'true' : 'false');
+    lalrBtn.setAttribute('aria-checked', mode === 'lalr' ? 'true' : 'false');
+}
 
 function postParse(): void {
     vscode.postMessage({
         type: 'parse',
-        inputText: inputEl.value,
+        inputText: isLinked ? undefined : inputEl.value,
         startRule: startSelect.value || undefined,
-        parser: parserSelect.value,
+        parser: activeParser,
         lexer: lexerSelect.value,
         ambiguity: ambiguitySelect.value,
         keepAllTokens: keepTokensChk.checked,
@@ -92,6 +96,10 @@ function highlightInputOffsets(startOffset?: number, endOffset?: number): void {
         return;
     }
     const end = endOffset !== undefined && !Number.isNaN(endOffset) ? endOffset : startOffset;
+    if (isLinked) {
+        vscode.postMessage({ type: 'selectInputOffsets', startOffset, endOffset: end });
+        return;
+    }
     inputEl.focus();
     inputEl.setSelectionRange(Math.max(0, startOffset), Math.max(startOffset, end));
 }
@@ -118,12 +126,7 @@ function bindTreeNode(nodeEl: SVGGElement): void {
         const end = nodeEl.dataset.endOffset ? Number(nodeEl.dataset.endOffset) : undefined;
         highlightInputOffsets(start, end);
         if (nodeEl.dataset.grammarUri) {
-            vscode.postMessage({
-                type: 'navigateToRange',
-                uri: nodeEl.dataset.grammarUri,
-                line: Number(nodeEl.dataset.grammarLine ?? 0),
-                character: Number(nodeEl.dataset.grammarChar ?? 0)
-            });
+            vscode.postMessage({ type: 'navigateToRange', uri: nodeEl.dataset.grammarUri, line: Number(nodeEl.dataset.grammarLine ?? 0), character: Number(nodeEl.dataset.grammarChar ?? 0) });
         }
     };
     nodeEl.addEventListener('click', selectNode);
@@ -166,12 +169,7 @@ function renderTokens(tokens: ITokenPayload[]): void {
         tr.addEventListener('click', () => {
             highlightInputOffsets(tok.startOffset, tok.endOffset);
             if (tok.grammarLocation) {
-                vscode.postMessage({
-                    type: 'navigateToRange',
-                    uri: tok.grammarLocation.uri,
-                    line: tok.grammarLocation.range.start.line,
-                    character: tok.grammarLocation.range.start.character
-                });
+                vscode.postMessage({ type: 'navigateToRange', uri: tok.grammarLocation.uri, line: tok.grammarLocation.range.start.line, character: tok.grammarLocation.range.start.character });
             }
         });
         frag.appendChild(tr);
@@ -186,13 +184,21 @@ function renderError(error: IErrorPayload | null): void {
         return;
     }
     errorEl.hidden = false;
-    const header = createEl(
-        'div',
-        undefined,
-        `Line ${error.line + 1}, Col ${error.character + 1}: ${error.message}`
-    );
-    const children: Node[] = [header];
-    if (error.expected && error.expected.length > 0) {
+    const top = createEl('div', 'pg-error-top');
+    top.appendChild(createEl('span', undefined, `Line ${error.line + 1}, Col ${error.character + 1} — ${error.message}`));
+    const jumpBtn = createEl('button', 'btn-link', 'Jump to error');
+    jumpBtn.type = 'button';
+    jumpBtn.addEventListener('click', () => {
+        if (isLinked) {
+            vscode.postMessage({ type: 'focusError' });
+        } else {
+            highlightInputOffsets(error.offset, error.offset + Math.max(0, error.length));
+        }
+    });
+    top.appendChild(jumpBtn);
+
+    const children: Node[] = [top];
+    if (error.expected?.length) {
         const chips = createEl('div', 'pg-error-chips');
         chips.appendChild(createEl('span', 'status-text', 'Expected: '));
         for (const item of error.expected) {
@@ -207,104 +213,53 @@ function syncStartRules(rules: string[], active: string): void {
     if (!Array.isArray(rules) || rules.length === 0) {
         return;
     }
-    const opts = rules.map((name) => {
+    startSelect.replaceChildren(...rules.map((name) => {
         const opt = document.createElement('option');
         opt.value = name;
         opt.textContent = name;
         opt.selected = name === active;
         return opt;
-    });
-    startSelect.replaceChildren(...opts);
+    }));
 }
 
-function renderCases(cases: ISavedCase[]): void {
-    savedCases = cases;
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = cases.length > 0 ? `(${cases.length} saved)` : '(none)';
-    const opts = [placeholder];
-    for (const tc of cases) {
-        const opt = document.createElement('option');
-        opt.value = tc.id;
-        opt.textContent = tc.name;
-        opts.push(opt);
-    }
-    caseSelect.replaceChildren(...opts);
+function applyLinkState(msg: Record<string, unknown>): void {
+    isLinked = Boolean(msg.linked);
+    inlinePane.hidden = isLinked;
+    unlinkBtn.hidden = !isLinked;
+    openEditorBtn.textContent = isLinked ? 'Focus' : 'Open in Editor';
+    sourcePill.textContent = isLinked
+        ? `${String(msg.fileName ?? 'input')} · Ln ${String(msg.line ?? 1)}:${String(msg.character ?? 1)}`
+        : 'Inline input';
 }
 
-inputEl.addEventListener('input', scheduleParse);
-for (const control of [startSelect, parserSelect, lexerSelect, ambiguitySelect, keepTokensChk, placeholdersChk]) {
-    control.addEventListener('change', postParse);
+function applySyncedConfig(msg: Record<string, unknown>): void {
+    if (typeof msg.startRule === 'string') {
+        startSelect.value = msg.startRule;
+    }
+    if (msg.parser === 'earley' || msg.parser === 'lalr') {
+        setParserMode(msg.parser);
+    }
+    if (typeof msg.lexer === 'string') {
+        lexerSelect.value = msg.lexer;
+    }
+    if (typeof msg.ambiguity === 'string') {
+        ambiguitySelect.value = msg.ambiguity;
+    }
+    if (typeof msg.keepAllTokens === 'boolean') {
+        keepTokensChk.checked = msg.keepAllTokens;
+    }
+    if (typeof msg.maybePlaceholders === 'boolean') {
+        placeholdersChk.checked = msg.maybePlaceholders;
+    }
 }
-document.getElementById('pg-run')?.addEventListener('click', postParse);
-
-const emitViewOptions = (): void => {
-    vscode.postMessage({
-        type: 'setViewOptions',
-        layoutMode: layoutSelect.value,
-        orientation: orientSelect.value,
-        showAllAmbigBranches: showAllAmbigChk.checked
-    });
-};
-layoutSelect.addEventListener('change', emitViewOptions);
-orientSelect.addEventListener('change', emitViewOptions);
-showAllAmbigChk.addEventListener('change', emitViewOptions);
-
-document.getElementById('pg-zoom-in')?.addEventListener('click', () => zoom.zoomIn());
-document.getElementById('pg-zoom-out')?.addEventListener('click', () => zoom.zoomOut());
-document.getElementById('pg-zoom-reset')?.addEventListener('click', () => zoom.reset());
-document.getElementById('pg-export-svg')?.addEventListener('click', () => vscode.postMessage({ type: 'exportSvg' }));
-document.getElementById('pg-export-json')?.addEventListener('click', () => vscode.postMessage({ type: 'exportJson' }));
-document.getElementById('pg-export-dot')?.addEventListener('click', () => vscode.postMessage({ type: 'exportDot' }));
-document.getElementById('pg-copy-pretty')?.addEventListener('click', () => {
-    if (navigator.clipboard && prettyPre.textContent) {
-        void navigator.clipboard.writeText(prettyPre.textContent);
-    }
-});
-
-caseSelect.addEventListener('change', () => {
-    const selected = savedCases.find((c) => c.id === caseSelect.value);
-    if (!selected) {
-        return;
-    }
-    caseNameInput.value = selected.name;
-    inputEl.value = selected.input;
-    startSelect.value = selected.startRule;
-    parserSelect.value = selected.parser;
-    lexerSelect.value = selected.lexer;
-    ambiguitySelect.value = selected.ambiguity;
-    keepTokensChk.checked = selected.keepAllTokens;
-    placeholdersChk.checked = selected.maybePlaceholders;
-    postParse();
-});
-
-document.getElementById('pg-case-save')?.addEventListener('click', () => {
-    const name = caseNameInput.value.trim();
-    if (!name) {
-        return;
-    }
-    vscode.postMessage({
-        type: 'saveCase',
-        testCase: {
-            id: caseSelect.value || undefined,
-            name
-        }
-    });
-});
-document.getElementById('pg-case-delete')?.addEventListener('click', () => {
-    if (caseSelect.value) {
-        vscode.postMessage({ type: 'deleteCase', testCaseId: caseSelect.value });
-    }
-});
-document.getElementById('pg-case-run-all')?.addEventListener('click', () => {
-    vscode.postMessage({ type: 'runAllCases' });
-});
 
 function handleParseResult(msg: Record<string, unknown>): void {
     const ok = Boolean(msg.ok);
-    const cacheTag = msg.cacheHit ? ' (cached)' : '';
-    const truncTag = msg.treeTruncated ? ' [truncated]' : '';
-    statusEl.textContent = ok ? `Parsed OK${cacheTag}${truncTag}` : 'Parse error';
+    const cacheTag = msg.cacheHit ? ' · cached' : '';
+    const truncTag = msg.treeTruncated ? ' · truncated' : '';
+    statusEl.className = ok ? 'status-pill ok' : 'status-pill err';
+    statusEl.textContent = ok ? `✓ Parsed${cacheTag}${truncTag}` : '● Error';
+    ambigWrap.hidden = !msg.hasAmbiguity;
     syncStartRules((msg.availableStartRules as string[]) ?? [], String(msg.startRule ?? ''));
     const warnings = (msg.warnings as string[]) ?? [];
     warningsEl.hidden = warnings.length === 0;
@@ -315,21 +270,48 @@ function handleParseResult(msg: Record<string, unknown>): void {
     prettyPre.textContent = String(msg.prettyText ?? '');
 }
 
-function handleCaseResults(msg: Record<string, unknown>): void {
-    const results = (msg.results as Array<{ name: string; pass: boolean; detail: string }>) ?? [];
-    const nodes = results.map((r) =>
-        createEl('span', r.pass ? 'case-pass' : 'case-fail', `${r.pass ? '✔' : '✘'} ${r.name} (${r.detail})`)
-    );
-    caseResultsEl.replaceChildren(...nodes);
+inputEl.addEventListener('input', scheduleParse);
+openEditorBtn.addEventListener('click', () => vscode.postMessage({ type: 'openInputInEditor' }));
+document.getElementById('pg-link-file')?.addEventListener('click', () => vscode.postMessage({ type: 'linkInputFile' }));
+unlinkBtn.addEventListener('click', () => vscode.postMessage({ type: 'unlinkInput' }));
+earleyBtn.addEventListener('click', () => { setParserMode('earley'); postParse(); });
+lalrBtn.addEventListener('click', () => { setParserMode('lalr'); postParse(); });
+for (const control of [startSelect, lexerSelect, ambiguitySelect, keepTokensChk, placeholdersChk]) {
+    control.addEventListener('change', postParse);
 }
+document.getElementById('pg-run')?.addEventListener('click', postParse);
+document.getElementById('pg-case-save')?.addEventListener('click', () => vscode.postMessage({ type: 'promptSaveCase' }));
+
+const emitViewOptions = (): void => {
+    vscode.postMessage({ type: 'setViewOptions', layoutMode: layoutSelect.value, orientation: orientSelect.value, showAllAmbigBranches: showAllAmbigChk.checked });
+};
+layoutSelect.addEventListener('change', emitViewOptions);
+orientSelect.addEventListener('change', emitViewOptions);
+showAllAmbigChk.addEventListener('change', emitViewOptions);
+
+document.getElementById('pg-zoom-in')?.addEventListener('click', () => zoom.zoomIn());
+document.getElementById('pg-zoom-out')?.addEventListener('click', () => zoom.zoomOut());
+document.getElementById('pg-zoom-reset')?.addEventListener('click', () => zoom.reset());
+for (const [id, type] of [['pg-export-svg', 'exportSvg'], ['pg-export-json', 'exportJson'], ['pg-export-dot', 'exportDot']] as const) {
+    document.getElementById(id)?.addEventListener('click', () => {
+        closeExportMenu();
+        vscode.postMessage({ type });
+    });
+}
+document.getElementById('pg-copy-pretty')?.addEventListener('click', () => {
+    if (navigator.clipboard && prettyPre.textContent) {
+        void navigator.clipboard.writeText(prettyPre.textContent);
+    }
+});
 
 window.addEventListener('message', (event) => {
     const msg = event.data as Record<string, unknown>;
     const handlers: Readonly<Record<string, () => void>> = {
         result: () => handleParseResult(msg),
         treeUpdate: () => renderTree(String(msg.treeSvg ?? '')),
-        cases: () => renderCases((msg.cases as ISavedCase[]) ?? []),
-        caseResults: () => handleCaseResults(msg)
+        linkState: () => applyLinkState(msg),
+        syncConfig: () => applySyncedConfig(msg),
+        setInput: () => { inputEl.value = String(msg.inputText ?? ''); }
     };
     handlers[String(msg.type)]?.();
 });

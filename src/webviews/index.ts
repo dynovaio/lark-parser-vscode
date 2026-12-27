@@ -28,7 +28,8 @@ function resolveUriArgument(arg: unknown): string | vscode.Uri | undefined {
 export function registerWebviewCommands(
     context: vscode.ExtensionContext,
     languageServerModule: string,
-    client: LarkClient
+    client: LarkClient,
+    onTestCaseSaved?: (grammarUri: vscode.Uri) => void
 ): vscode.Disposable[] {
     return [
         vscode.commands.registerCommand(
@@ -47,30 +48,23 @@ export function registerWebviewCommands(
         ),
         vscode.commands.registerCommand(
             `${languageServerModule}.showRailroadAll`,
-            (uriArg?: unknown) =>
-                RailroadDiagramPanel.show(
-                    context.extensionUri,
-                    client,
-                    'all',
-                    resolveUriArgument(uriArg)
-                )
+            (uriArg?: unknown) => RailroadDiagramPanel.show(context.extensionUri, client, 'all', resolveUriArgument(uriArg))
         ),
         vscode.commands.registerCommand(
             `${languageServerModule}.showDependencyGraph`,
-            (uriArg?: unknown) =>
-                GraphPanel.show(context, client, 'dependency', resolveUriArgument(uriArg))
+            (uriArg?: unknown) => GraphPanel.show(context, client, 'dependency', resolveUriArgument(uriArg))
         ),
         vscode.commands.registerCommand(
             `${languageServerModule}.showLalrGraph`,
-            (uriArg?: unknown) =>
-                GraphPanel.show(context, client, 'lalr', resolveUriArgument(uriArg))
+            (uriArg?: unknown) => GraphPanel.show(context, client, 'lalr', resolveUriArgument(uriArg))
         ),
         vscode.commands.registerCommand(
             `${languageServerModule}.openPlayground`,
-            (firstArg?: unknown, secondArg?: unknown) => {
+            (firstArg?: unknown, secondArg?: unknown, thirdArg?: unknown) => {
                 const uri = resolveUriArgument(firstArg);
                 const ruleName = resolveRuleArgument(secondArg) ?? (uri ? undefined : resolveRuleArgument(firstArg));
-                return PlaygroundPanel.show(context.extensionUri, client, uri, ruleName);
+                const initialInput = typeof thirdArg === 'string' ? thirdArg : undefined;
+                return PlaygroundPanel.show(context.extensionUri, client, uri, ruleName, initialInput, onTestCaseSaved);
             }
         )
     ];
