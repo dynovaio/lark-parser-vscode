@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { LarkClient } from '../language-server';
 import { LarkRule } from '../providers/LarkRuleProvider';
 import { getLanguageInfo } from '../settings';
+import { PlaygroundPanel } from '../webviews/PlaygroundPanel';
 import { LarkDebugSession } from './LarkDebugSession';
 import type { ILarkDebugConfiguration } from './types';
 
@@ -66,7 +67,11 @@ export class LarkDebugConfigurationProvider
         if (typeof cfg.input === 'string') {
             return cfg.input;
         }
-        const last = this.context.workspaceState.get<string>(LAST_DEBUG_INPUT_KEY, '');
+        const playgroundInput = PlaygroundPanel.currentPanel?.getInputForGrammar(grammarPath);
+        const last =
+            playgroundInput !== undefined
+                ? playgroundInput
+                : this.context.workspaceState.get<string>(LAST_DEBUG_INPUT_KEY, '');
         const entered = await vscode.window.showInputBox({
             title: 'Input text to debug',
             prompt: `Enter input text for ${path.basename(grammarPath)} (leave empty for EOF).`,

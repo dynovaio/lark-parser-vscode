@@ -46,7 +46,8 @@ const SENTENCE_STYLES = `${SHARED_WEBVIEW_CSS}
 .sg-actions button { min-inline-size: 24px; min-block-size: 24px; padding: 3px 8px; font-size: 11.5px; }
 .sg-code { margin: 0; padding: 6px 8px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.1)); font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 .sg-empty { color: var(--vscode-descriptionForeground); font-style: italic; }
-.sg-status-error { color: var(--vscode-errorForeground, #dc2626); }`;
+.sg-status-error { color: var(--vscode-errorForeground, #dc2626); }
+.alert-banner[hidden] { display: none; }`;
 
 function buildSentenceBody(): string {
     return `<form id="sg-form" class="sg-form" aria-label="Sample sentence parameters" novalidate>
@@ -88,7 +89,7 @@ function buildSentenceBody(): string {
 </div>
 <div id="sg-meta" class="sg-meta">Ready to generate sample sentences.</div>
 <div id="sg-warnings" class="sg-warnings" hidden></div>
-<div id="sg-error" class="error-banner" hidden></div>
+<div id="sg-error" class="alert-banner" role="alert" hidden></div>
 <ul id="sg-list" class="sg-list" aria-label="Generated sample sentences"></ul>`;
 }
 

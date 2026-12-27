@@ -152,6 +152,9 @@ export class LarkDebugSession implements vscode.DebugAdapter {
             const uri = vscode.Uri.file(path.resolve(source.path)).toString();
             this.breakpointsByUri.set(uri, lines);
         }
+        if (this.sessionId) {
+            void this.client.debugState(this.sessionId, this.getAllBreakpoints());
+        }
         this.emitResponse(request, {
             breakpoints: lines.map((line) => ({ verified: true, line }))
         });
@@ -161,6 +164,9 @@ export class LarkDebugSession implements vscode.DebugAdapter {
         const args = request.arguments ?? {};
         const raw = (args.breakpoints as Array<{ name: string }> | undefined) ?? [];
         this.functionBreakpoints = raw.map((bp) => bp.name).filter(Boolean);
+        if (this.sessionId) {
+            void this.client.debugState(this.sessionId, this.getAllBreakpoints());
+        }
         this.emitResponse(request, {
             breakpoints: this.functionBreakpoints.map(() => ({ verified: true }))
         });

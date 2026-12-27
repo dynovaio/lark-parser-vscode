@@ -88,6 +88,11 @@ suite('Sample Sentence Generator Webview E2E', () => {
             await handleMessage({ type: 'sendToPlayground', text: response.sentences[0].text });
             await handleMessage({ type: 'saveAsTestCase', index: 0 });
             await handleMessage({ type: 'unknownMessage' });
+            // Exercise empty-response branches cleanly
+            (panel as unknown as { lastResponse: unknown }).lastResponse = undefined;
+            await handleMessage({ type: 'copyAll' });
+            await handleMessage({ type: 'copyPytest' });
+            await handleMessage({ type: 'exportJson' });
             assert.ok(fs.existsSync(outFile));
         } finally {
             vscode.window.showSaveDialog = origSaveDialog;

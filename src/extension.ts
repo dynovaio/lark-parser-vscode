@@ -29,111 +29,156 @@ import { registerWebviewCommands } from './webviews';
 
 let larkClient: LarkClient | undefined;
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
-    const { name: languageServerName, module: languageServerModule } = getLanguageServerInfo();
+interface ISymbolViewBundle {
+    providers: {
+        ruleProvider: LarkRuleProvider;
+        terminalProvider: LarkTerminalProvider;
+        importProvider: LarkImportProvider;
+        aliasProvider: LarkAliasProvider;
+        improvementProvider: LarkImprovementProvider;
+    };
+    dismissalStore: ImprovementDismissalStore;
+    disposables: vscode.Disposable[];
+}
 
-    context.subscriptions.push(extensionOutputChannel);
-    context.subscriptions.push(extensionTraceOutputChannel);
-
-    extensionLogger.log(`Activating ${languageServerName} extension...`);
-
-    const pythonExtension = new PythonExtension();
-    const pythonInterpreter = new PythonInterpreter(pythonExtension);
-    const pythonEnvironment = new PythonEnvironment(context, pythonInterpreter);
-
-    const initialDocument = vscode.window.activeTextEditor?.document;
-
-    const larkTerminalProvider = new LarkTerminalProvider(context.extensionUri, initialDocument);
-    const populateTerminalViewDisposable = registerPopulateViewDisposable<LarkTerminal>(
-        'lark.terminals',
-        larkTerminalProvider
-    );
-
-    const larkRuleProvider = new LarkRuleProvider(context.extensionUri, initialDocument);
-    const populateRuleViewDisposable = registerPopulateViewDisposable<LarkRule>(
-        'lark.rules',
-        larkRuleProvider
-    );
-
-    const larkImportProvider = new LarkImportProvider(context.extensionUri, initialDocument);
-    const populateImportViewDisposable = registerPopulateViewDisposable<LarkImportNode>(
-        'lark.imports',
-        larkImportProvider
-    );
-
-    const larkAliasProvider = new LarkAliasProvider(context.extensionUri, initialDocument);
-    const populateAliasViewDisposable = registerPopulateViewDisposable<LarkAliasTreeElement>(
-        'lark.aliases',
-        larkAliasProvider
-    );
-
+function createSymbolViewBundle(
+    context: vscode.ExtensionContext,
+    initialDocument: vscode.TextDocument | undefined
+): ISymbolViewBundle {
     const dismissalStore = new ImprovementDismissalStore(context);
-    const larkImprovementProvider = new LarkImprovementProvider(
-        context.extensionUri,
+    const terminalProvider = new LarkTerminalProvider(context.extensionUri, initialDocument);
+    const ruleProvider = new LarkRuleProvider(context.extensionUri, initialDocument);
+    const importProvider = new LarkImportProvider(context.extensionUri, initialDocument);
+    const aliasProvider = new LarkAliasProvider(context.extensionUri, initialDocument);
+    const improvementProvider = new LarkImprovementProvider(context.extensionUri, dismissalStore, initialDocument);
+    const disposables = [
+        terminalProvider,
+        ruleProvider,
+        importProvider,
+        aliasProvider,
+        improvementProvider,
+        registerPopulateViewDisposable<LarkTerminal>('lark.terminals', terminalProvider),
+        registerPopulateViewDisposable<LarkRule>('lark.rules', ruleProvider),
+        registerPopulateViewDisposable<LarkImportNode>('lark.imports', importProvider),
+        registerPopulateViewDisposable<LarkAliasTreeElement>('lark.aliases', aliasProvider),
+        registerPopulateViewDisposable<LarkImprovementItem>('lark.improvements', improvementProvider)
+    ];
+    return {
+        providers: { ruleProvider, terminalProvider, importProvider, aliasProvider, improvementProvider },
         dismissalStore,
-        initialDocument
-    );
-    const populateImprovementViewDisposable = registerPopulateViewDisposable<LarkImprovementItem>(
-        'lark.improvements',
-        larkImprovementProvider
-    );
+        disposables
+    };
+}
 
-    const client = new LarkClient(
+function createLifecycleRunner() {
+    let chain: Promise<void> = Promise.resolve();
+    return <T>(task: () => Promise<T>): Promise<T> => {
+        const nextTask = chain.then(task, task);
+        chain = nextTask.then(() => undefined, () => undefined);
+        return nextTask;
+    };
+}
+
+function registerExtensionCommands(
+    context: vscode.ExtensionContext,
+    client: LarkClient,
+    bundle: ISymbolViewBundle,
+    refreshViews: () => Promise<void>,
+    reloadServer: (reason: string) => Promise<boolean>
+): vscode.Disposable[] {
+    const { name: languageServerName, module: languageServerModule } = getLanguageServerInfo();
+    const testExplorer = registerLarkTestController(context, languageServerModule, client);
+    return [
+        registerShowLogsCommand(languageServerModule),
+        registerRestartCommand(languageServerModule, languageServerName, () =>
+            reloadServer('manual restart command')
+        ),
+        registerRevealRangeCommand(languageServerModule),
+        registerShowReferencesCommand(languageServerModule),
+        registerOpenImportedGrammarCommand(languageServerModule),
+        ...registerRefactoringCommands(
+            languageServerModule,
+            client,
+            bundle.providers.improvementProvider,
+            bundle.dismissalStore,
+            refreshViews
+        ),
+        ...testExplorer.disposables,
+        ...registerCodegenCommands(languageServerModule, client),
+        ...registerLarkDebugger(context, languageServerModule, client),
+        ...registerWebviewCommands(context, languageServerModule, client, (uri) =>
+            testExplorer.controller.refreshGrammar(uri)
+        )
+    ];
+}
+
+function createLarkClient(
+    context: vscode.ExtensionContext,
+    pythonEnvironment: PythonEnvironment,
+    bundle: ISymbolViewBundle
+): LarkClient {
+    const { module: languageServerModule } = getLanguageServerInfo();
+    return new LarkClient(
         context,
         pythonEnvironment,
         {
             provideDocumentSymbols: async (document, token, next) => {
                 const response = await next(document, token);
-
-                larkTerminalProvider.captureChildren(document, response ?? []);
-                larkRuleProvider.captureChildren(document, response ?? []);
-
+                bundle.providers.terminalProvider.captureChildren(document, response ?? []);
+                bundle.providers.ruleProvider.captureChildren(document, response ?? []);
                 return response;
             },
             provideCodeActions: async (document, range, codeActionContext, token, next) => {
                 const response = await next(document, range, codeActionContext, token);
-                return appendInteractiveCodeActions(
-                    range,
-                    codeActionContext,
-                    response,
-                    languageServerModule
-                );
+                return appendInteractiveCodeActions(range, codeActionContext, response, languageServerModule);
             }
         },
         extensionOutputChannel,
         extensionTraceOutputChannel,
-        dismissalStore
+        bundle.dismissalStore
     );
+}
+
+function registerConfigurationWatcher(
+    client: LarkClient,
+    reloadServer: (reason: string) => Promise<boolean>,
+    refreshViews: () => Promise<void>
+): vscode.Disposable {
+    return vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('lark.server')) {
+            void reloadServer('lark.server configuration changed');
+        } else if (
+            event.affectsConfiguration('lark.grammar.importPaths') ||
+            event.affectsConfiguration('lark.analysis') ||
+            event.affectsConfiguration('lark.codeLens.improvements.enabled') ||
+            event.affectsConfiguration('lark.codeLens.playground.enabled') ||
+            event.affectsConfiguration('lark.format')
+        ) {
+            void client.syncServerConfiguration().then(() => {
+                setTimeout(() => void refreshViews(), 150);
+            });
+        }
+    });
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+    const { name: languageServerName } = getLanguageServerInfo();
+    context.subscriptions.push(extensionOutputChannel, extensionTraceOutputChannel);
+    extensionLogger.log(`Activating ${languageServerName} extension...`);
+
+    const pythonEnvironment = new PythonEnvironment(context, new PythonInterpreter(new PythonExtension()));
+    const bundle = createSymbolViewBundle(context, vscode.window.activeTextEditor?.document);
+    const client = createLarkClient(context, pythonEnvironment, bundle);
     larkClient = client;
 
     const fallbackFormatter = new LarkFallbackFormattingController(context, pythonEnvironment);
     fallbackFormatter.setActive(true);
+    const clientStateDisposable = client.onDidChangeRunningState((r) => fallbackFormatter.setActive(!r));
+    const symbolViewsSyncDisposable = registerSymbolViewsSyncDisposable(client, bundle.providers);
+    const enqueueLifecycleTask = createLifecycleRunner();
 
-    const clientStateDisposable = client.onDidChangeRunningState((isRunning) => {
-        fallbackFormatter.setActive(!isRunning);
-    });
-
-    const symbolViewsSyncDisposable = registerSymbolViewsSyncDisposable(
-        client,
-        larkRuleProvider,
-        larkTerminalProvider,
-        larkImportProvider,
-        larkImprovementProvider,
-        larkAliasProvider
-    );
-
-    let lifecycleChain: Promise<void> = Promise.resolve();
-    const enqueueLifecycleTask = <T>(task: () => Promise<T>): Promise<T> => {
-        const nextTask = lifecycleChain.then(task, task);
-        lifecycleChain = nextTask.then(
-            () => undefined,
-            () => undefined
-        );
-        return nextTask;
-    };
-
-    const reloadLanguageServer = (reason: string): Promise<boolean> => {
-        return enqueueLifecycleTask(async () => {
+    const reloadServer = (reason: string): Promise<boolean> =>
+        enqueueLifecycleTask(async () => {
             extensionLogger.log(`Reloading ${languageServerName} Language Server (${reason})...`);
             await client.stop();
             pythonEnvironment.reset();
@@ -143,99 +188,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             fallbackFormatter.setActive(!running);
             return running;
         });
-    };
 
-    const showLogsCommand = registerShowLogsCommand(languageServerModule);
-    const restartCommand = registerRestartCommand(languageServerModule, languageServerName, () =>
-        reloadLanguageServer('manual restart command')
+    const commandDisposables = registerExtensionCommands(
+        context, client, bundle, () => symbolViewsSyncDisposable.refresh(), reloadServer
     );
-    const revealRangeCommand = registerRevealRangeCommand(languageServerModule);
-    const showReferencesCommand = registerShowReferencesCommand(languageServerModule);
-    const openImportedGrammarCommand = registerOpenImportedGrammarCommand(languageServerModule);
-    const refactoringCommands = registerRefactoringCommands(
-        languageServerModule,
-        client,
-        larkImprovementProvider,
-        dismissalStore,
-        () => symbolViewsSyncDisposable.refresh()
-    );
-    const testExplorer = registerLarkTestController(context, languageServerModule, client);
-    const codegenCommands = registerCodegenCommands(languageServerModule, client);
-    const debuggerDisposables = registerLarkDebugger(context, languageServerModule, client);
-    const webviewCommands = registerWebviewCommands(
-        context,
-        languageServerModule,
-        client,
-        (uri) => testExplorer.controller.refreshGrammar(uri)
-    );
-
-    const configurationDisposable = vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('lark.server')) {
-            void reloadLanguageServer('lark.server configuration changed');
-        } else if (
-            event.affectsConfiguration('lark.grammar.importPaths') ||
-            event.affectsConfiguration('lark.analysis') ||
-            event.affectsConfiguration('lark.codeLens.improvements.enabled') ||
-            event.affectsConfiguration('lark.codeLens.playground.enabled') ||
-            event.affectsConfiguration('lark.format')
-        ) {
-            void client.syncServerConfiguration().then(() => {
-                setTimeout(() => {
-                    void symbolViewsSyncDisposable.refresh();
-                }, 150);
-            });
-        }
-    });
+    const configDisposable = registerConfigurationWatcher(client, reloadServer, () => symbolViewsSyncDisposable.refresh());
 
     context.subscriptions.push(
-        client,
-        fallbackFormatter,
-        clientStateDisposable,
-        larkTerminalProvider,
-        larkRuleProvider,
-        larkImportProvider,
-        larkAliasProvider,
-        larkImprovementProvider,
-        populateTerminalViewDisposable,
-        populateRuleViewDisposable,
-        populateImportViewDisposable,
-        populateAliasViewDisposable,
-        populateImprovementViewDisposable,
-        symbolViewsSyncDisposable,
-        showLogsCommand,
-        restartCommand,
-        revealRangeCommand,
-        showReferencesCommand,
-        openImportedGrammarCommand,
-        ...refactoringCommands,
-        ...testExplorer.disposables,
-        ...codegenCommands,
-        ...debuggerDisposables,
-        ...webviewCommands,
-        configurationDisposable
+        client, fallbackFormatter, clientStateDisposable, ...bundle.disposables,
+        symbolViewsSyncDisposable, ...commandDisposables, configDisposable
     );
 
-    const interpreterChangeDisposable = await pythonEnvironment.onDidChangeInterpreter(() => {
-        const customPythonPath = vscode.workspace
-            .getConfiguration('lark')
-            .get<string>('server.pythonPath')
-            ?.trim();
-        if (!customPythonPath) {
-            void reloadLanguageServer('active Python interpreter changed');
+    const interpDisp = await pythonEnvironment.onDidChangeInterpreter(() => {
+        if (!vscode.workspace.getConfiguration('lark').get<string>('server.pythonPath')?.trim()) {
+            void reloadServer('active Python interpreter changed');
         }
     });
-    if (interpreterChangeDisposable) {
-        context.subscriptions.push(interpreterChangeDisposable);
+    if (interpDisp) {
+        context.subscriptions.push(interpDisp);
     }
-
     extensionLogger.log(`Initializing ${languageServerName} Language Server...`);
-
     await enqueueLifecycleTask(async () => {
         await client.initialize();
         await client.start();
         fallbackFormatter.setActive(!client.isRunning());
     });
-
     extensionLogger.log(`${languageServerName} extension activated successfully.`);
 }
 

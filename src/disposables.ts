@@ -38,14 +38,25 @@ export function registerPopulateViewDisposable<T extends TreeItem>(
     return window.registerTreeDataProvider<T>(viewId, dataProvider);
 }
 
+export interface ISymbolViewProviders {
+    ruleProvider: LarkRuleProvider;
+    terminalProvider: LarkTerminalProvider;
+    importProvider: LarkImportProvider;
+    improvementProvider: LarkImprovementProvider;
+    aliasProvider?: LarkAliasProvider;
+}
+
 export function registerSymbolViewsSyncDisposable(
     client: LarkClient,
-    ruleProvider: LarkRuleProvider,
-    terminalProvider: LarkTerminalProvider,
-    importProvider: LarkImportProvider,
-    improvementProvider: LarkImprovementProvider,
-    aliasProvider?: LarkAliasProvider
+    providers: ISymbolViewProviders
 ): ISymbolViewsSyncController {
+    const {
+        ruleProvider,
+        terminalProvider,
+        importProvider,
+        improvementProvider,
+        aliasProvider
+    } = providers;
     let debounceTimer: NodeJS.Timeout | undefined;
 
     const clearDebounce = (): void => {

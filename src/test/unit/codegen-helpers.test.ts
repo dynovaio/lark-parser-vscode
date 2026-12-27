@@ -35,63 +35,31 @@ describe('Python Codegen Helpers', () => {
         assert.strictEqual(deriveStandaloneFileName('/ws/calc.lark', 'json'), 'calc_lalr.json');
     });
 
-    it('resolves safe workspace standalone output targets and blocks traversal', () => {
+    it('resolves valid workspace-relative standalone output targets', () => {
         const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-codegen-'));
-        const siblingRoot = `${tmpRoot}-evil`;
         const subDir = path.join(tmpRoot, 'generated');
         fs.mkdirSync(subDir, { recursive: true });
         const grammarPath = path.join(tmpRoot, 'calc.lark');
-
         try {
-            // Default beside grammar
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, '', 'python'),
-                path.join(tmpRoot, 'calc_standalone.py')
-            );
-            // Relative file path
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated/parser.py', 'python'),
-                path.join(subDir, 'parser.py')
-            );
-            // Existing directory appends default filename
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated', 'json'),
-                path.join(subDir, 'calc_lalr.json')
-            );
-            // Trailing slash appends default filename
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'out/', 'python'),
-                path.join(tmpRoot, 'out', 'calc_standalone.py')
-            );
-            // Path traversal blocked
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, '../outside.py', 'python'),
-                undefined
-            );
-            // Absolute path blocked
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, '/etc/passwd.py', 'python'),
-                undefined
-            );
-            // Sibling prefix bypass blocked
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(
-                    tmpRoot,
-                    grammarPath,
-                    path.join('..', path.basename(siblingRoot), 'out.py'),
-                    'python'
-                ),
-                undefined
-            );
-            // Wrong extension blocked
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated/parser.txt', 'python'),
-                undefined
-            );
-            assert.strictEqual(
-                resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated/table.py', 'json'),
-                undefined
-            );
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, '', 'python'), path.join(tmpRoot, 'calc_standalone.py'));
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated/parser.py', 'python'), path.join(subDir, 'parser.py'));
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated', 'json'), path.join(subDir, 'calc_lalr.json'));
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'out/', 'python'), path.join(tmpRoot, 'out', 'calc_standalone.py'));
+        } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    });
+
+    it('blocks path traversal, absolute paths, sibling prefixes, and wrong extensions', () => {
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lark-codegen-sec-'));
+        const siblingRoot = `${tmpRoot}-evil`;
+        const grammarPath = path.join(tmpRoot, 'calc.lark');
+        try {
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, '../outside.py', 'python'), undefined);
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, '/etc/passwd.py', 'python'), undefined);
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, path.join('..', path.basename(siblingRoot), 'out.py'), 'python'), undefined);
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated/parser.txt', 'python'), undefined);
+            assert.strictEqual(resolveStandaloneSaveTarget(tmpRoot, grammarPath, 'generated/table.py', 'json'), undefined);
         } finally {
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         }

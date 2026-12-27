@@ -275,6 +275,14 @@ export class PlaygroundPanel implements vscode.Disposable {
         return created;
     }
 
+    public getInputForGrammar(grammarFsPath: string): string | undefined {
+        if (!this.currentUri) {
+            return undefined;
+        }
+        const targetUri = vscode.Uri.file(grammarFsPath).toString();
+        return this.currentUri === targetUri ? this.inputText : undefined;
+    }
+
     public async applyTestCase(tc: ILarkSavedTestCase): Promise<void> {
         this.startRule = tc.startRule;
         this.parser = tc.parser;
