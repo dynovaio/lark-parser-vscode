@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.6.0 (2026-12-27)
+
+### Bug Fixes
+
+- **coverage**: filter post-remap Istanbul coverage and merge unit V8 coverage
+
+### Code Refactoring
+
+- **providers**: share tree symbol helpers and reduce formatter bridge complexity
+- **portal**: sync MyST plugins and enforce full-repo ESLint scope
+
+### Features
+
+- **views**: add hierarchical Imports tree view, CodeLens commands, and workspace settings
+- **syntax**: enhance editor ergonomics, TextMate grammar, and semantic token scopes
+- **branding**: default local manifest to DEV display name and icon
+
 ## v0.5.0 (2026-12-25)
 
 ### Bug Fixes
