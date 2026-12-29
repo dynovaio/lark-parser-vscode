@@ -443,7 +443,7 @@ suite('Lark Extension E2E Test Suite', () => {
             .update('analysis.parser', undefined, vscode.ConfigurationTarget.Global);
     });
 
-    test('switches dynamically to fallback formatter 0.4.0 when language server is disabled', async () => {
+    test('switches dynamically to fallback formatter 0.4.1 when language server is disabled', async () => {
         await vscode.workspace
             .getConfiguration('lark')
             .update('server.enabled', false, vscode.ConfigurationTarget.Global);
