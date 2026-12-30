@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.2 (2026-12-30)
+
+### Bug Fixes
+
+- **server**: merge bundled lark-parser-language-server 0.9.1 update
+- **sentences**: add document symbol fallback and align maxDepth and accessibility
+- **server**: bump bundled lark-parser-language-server to 0.9.1
+
 ## v0.9.1 (2026-12-30)
 
 ### Bug Fixes
