@@ -179,7 +179,7 @@ async function withBundledLspSession(
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.9.0) and formatter (0.4.1)', () => {
+    it('reports expected bundled versions for language server (0.9.1) and formatter (0.4.1)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -189,7 +189,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
             { encoding: 'utf8' }
         ).trim();
 
-        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.9.0');
+        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.9.1');
         assert.strictEqual(fmtVersion, '0.4.1');
         assert.ok(fs.existsSync(path.join(ROOT_DIR, 'bundled', 'libs', 'interegular')));
     });
@@ -480,6 +480,72 @@ describe('Bundled Python Bridges and Static Assets', () => {
                 const semRes = await waitForMessage((m) => m.id === 4);
                 const semData = (semRes.result as { data: number[] }).data;
                 assert.ok(Array.isArray(semData) && semData.length >= 15);
+            }
+        );
+    });
+
+    it('generates sentences on deep precedence grammars with full start rule parity', async () => {
+        const deepGrammar = [
+            '// lark-lint: parser=lalr, start=start|query_main',
+            'start: query_main',
+            'query_main: expr_or',
+            'expr_or: expr_and | expr_or "OR" expr_and',
+            'expr_and: expr_not | expr_and "AND" expr_not',
+            'expr_not: "NOT" expr_not | expr_cmp',
+            'expr_cmp: expr_add (("=" | "!=") expr_add)?',
+            'expr_add: expr_mul | expr_add "+" expr_mul',
+            'expr_mul: expr_unary | expr_mul "*" expr_unary',
+            'expr_unary: "-" expr_unary | expr_atom',
+            'expr_atom: IDENT | NUMBER | "(" query_main ")"',
+            'IDENT: /[a-z]+/',
+            'NUMBER: /[0-9]+/',
+            '%import common.WS',
+            '%ignore WS',
+            ''
+        ].join('\n');
+
+        await withBundledLspSession(
+            'lark-lsp-deep-',
+            { 'deep.lark': deepGrammar },
+            undefined,
+            async ({ uris, sendRpc, waitForMessage, openDoc }) => {
+                const grammarUri = uris['deep.lark'];
+                openDoc('deep.lark');
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 10,
+                    method: 'lark/parsePreview',
+                    params: { textDocument: { uri: grammarUri }, inputText: 'a + 1' }
+                });
+                const previewRes = await waitForMessage((m) => m.id === 10);
+                const previewRules = (previewRes.result as { availableStartRules: string[] })
+                    .availableStartRules;
+
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 11,
+                    method: 'lark/generateSentences',
+                    params: {
+                        textDocument: { uri: grammarUri },
+                        count: 6,
+                        seed: 7,
+                        maxDepth: 25,
+                        convergenceFactor: 0.9
+                    }
+                });
+                const genRes = await waitForMessage((m) => m.id === 11);
+                const result = genRes.result as {
+                    ok: boolean;
+                    startRule: string;
+                    availableStartRules: string[];
+                    sentences: Array<{ valid: boolean }>;
+                };
+                assert.strictEqual(result.ok, true);
+                assert.strictEqual(result.startRule, 'start');
+                assert.strictEqual(result.sentences.length, 6);
+                assert.ok(result.sentences.every((s) => s.valid));
+                assert.deepStrictEqual(result.availableStartRules, previewRules);
+                assert.ok(result.availableStartRules.includes('expr_atom'));
             }
         );
     });

@@ -25,7 +25,7 @@ The extension pairs a comprehensive TextMate grammar (`source.lark`) with LSP Se
 
 ## Multi-File Language Server Intelligence (LSP)
 
-Powered by **`lark-parser-language-server` (`v0.9.0`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
+Powered by **`lark-parser-language-server` (`v0.9.1`)**, the extension indexes your workspace import graph alongside Lark's built-in standard grammars (`common.lark`, `unicode.lark`, `python.lark`, `lark.lark`) over JSON-RPC `stdio`:
 
 - **Diagnostics, LALR(1) Validation & Static Linting**: Two-phase analysis separating fast syntax/semantic diagnostics (`lark.analysis.diagnosticsDebounce`, default `100 ms`) from static linting and improvement discovery (`lark.analysis.modelDebounce`, default `300 ms`). Supports `"earley"` (default), `"lalr"`, and `"both"` modes via `lark.analysis.parser` and custom entry points via `lark.analysis.startRules`, reporting undefined rule or terminal references, duplicate definitions, unresolved `%import` targets, unused imports or template parameters, unreachable symbols, regex collisions/shadowing, and LALR(1) shift/reduce or reduce/reduce conflicts (with `// lark-lint: disable-next-line` inline suppression). Dependent open files automatically re-validate when an imported `.lark` grammar changes.
 - **Contextual Autocompletion**: Suggests stdlib and workspace module paths after `%import`, available exported symbols inside `%import common (...)` or after `common.`, local template parameters inside `rule{x, y}:`, rules, terminals, and directives.
@@ -78,7 +78,7 @@ Formatting is powered by **`lark-parser-formatter` (`v0.4.1`)**, a Concrete Synt
 ```mermaid
 flowchart LR
     Editor["VS Code Format Document / Selection"] --> Check{"Is Lark Language Server running?"}
-    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.9.0)"]
+    Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.9.1)"]
     Check -- "No (Disabled or Stopped)" --> Fallback["Fallback Formatting Provider<br/>(bundled/formatter_entrypoint.py)"]
     LSP --> Engine["lark-parser-formatter v0.4.1"]
     Fallback --> Engine

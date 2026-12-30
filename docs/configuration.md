@@ -45,7 +45,7 @@ flowchart TD
     Step3 -- "Yes & >= 3.11" --> Found
     Step3 -- "None >= 3.11" --> Err["Log error in Lark Output Channel"]
 
-    Found --> PkgCheck{"Are lark-parser-language-server >= 0.9.0\nand lark-parser-formatter >= 0.4.1\ninstalled in that environment?"}
+    Found --> PkgCheck{"Are lark-parser-language-server >= 0.9.1\nand lark-parser-formatter >= 0.4.1\ninstalled in that environment?"}
     PkgCheck -- "Yes" --> UseEnv["Run packages from User Python Environment"]
     PkgCheck -- "No" --> UseBundled["Run pre-bundled wheels from bundled/libs\n(Offline, zero pip install)"]
 ```
@@ -55,7 +55,7 @@ flowchart TD
    - **VS Code Python Extension (`ms-python.python`)**: Queries the active workspace interpreter (activating the Python extension on demand if installed).
    - **System `PATH`**: Probes `python3` and `python`.
 2. **Library resolution**:
-   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.9.0`) and `lark-parser-formatter` (`>= 0.4.1`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
+   - If the selected Python `3.11+` environment already contains final or compatible versions of both `lark-parser-language-server` (`>= 0.9.1`) and `lark-parser-formatter` (`>= 0.4.1`), those environment packages are used (pre-release `.devN` builds below a required final release automatically fall back to the bundled stable wheel).
    - Otherwise, the extension transparently executes the pure-Python wheels pre-bundled inside `bundled/libs`—requiring zero network access and zero `pip` installation.
 
 ## Formatter Configuration (`.lark-formatter.toml`, `pyproject.toml` & `lark.format.*` Fallback)

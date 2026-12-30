@@ -7,7 +7,12 @@ import type {
     ILarkGenerateSentencesResponse
 } from '../codegen/types';
 import { LarkClient } from '../language-server';
-import { buildSentenceTestCase, clampSentenceOptions } from '../visualization/sentenceHelpers';
+import {
+    buildSentenceTestCase,
+    clampSentenceOptions,
+    extractNonTemplateRuleNames,
+    type ISymbolLike
+} from '../visualization/sentenceHelpers';
 import { upsertTestCase } from '../visualization/testCaseStore';
 import {
     createWebviewPanel,
@@ -53,30 +58,30 @@ function buildSentenceBody(): string {
     return `<form id="sg-form" class="sg-form" aria-label="Sample sentence parameters" novalidate>
   <div class="sg-field">
     <label for="sg-start">Start Rule</label>
-    <select id="sg-start"></select>
+    <select id="sg-start" name="startRule"></select>
   </div>
   <div class="sg-field">
     <label for="sg-count">Count</label>
-    <input id="sg-count" type="number" min="1" max="100" value="10" inputmode="numeric" />
+    <input id="sg-count" name="count" type="number" min="1" max="100" value="10" inputmode="numeric" />
   </div>
   <div class="sg-field">
     <label for="sg-depth">Max Depth</label>
-    <input id="sg-depth" type="number" min="1" max="40" value="15" inputmode="numeric" />
+    <input id="sg-depth" name="maxDepth" type="number" min="1" max="60" value="15" inputmode="numeric" />
   </div>
   <div class="sg-field">
     <label for="sg-repeat">Max Repeat</label>
-    <input id="sg-repeat" type="number" min="1" max="10" value="3" inputmode="numeric" />
+    <input id="sg-repeat" name="maxRepeat" type="number" min="1" max="10" value="3" inputmode="numeric" />
   </div>
   <div class="sg-field">
     <label for="sg-convergence">Convergence</label>
-    <input id="sg-convergence" type="number" min="0.1" max="1" step="0.05" value="0.6" inputmode="decimal" />
+    <input id="sg-convergence" name="convergenceFactor" type="number" min="0.1" max="1" step="0.05" value="0.6" inputmode="decimal" />
   </div>
   <div class="sg-field sg-field-seed">
     <label for="sg-seed">Seed</label>
-    <input id="sg-seed" type="text" inputmode="numeric" pattern="-?[0-9]*" autocomplete="off" spellcheck="false" placeholder="Random" />
+    <input id="sg-seed" name="seed" type="text" inputmode="numeric" pattern="-?[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="sg-live-status" placeholder="Random" />
   </div>
   <label class="sg-check" for="sg-ascii">
-    <input id="sg-ascii" type="checkbox" checked />
+    <input id="sg-ascii" name="asciiOnly" type="checkbox" checked />
     <span>ASCII only</span>
   </label>
   <button id="sg-submit" class="primary" type="submit">Generate</button>
@@ -189,17 +194,46 @@ export class SentenceGeneratorPanel {
             return res;
         }
         if (!res) {
-            void this.panel.webview.postMessage({
-                type: 'error',
-                message: 'Language server returned no response for lark/generateSentences.'
-            });
+            await this.postNoResponseError(uri);
             return undefined;
         }
 
-        this.lastResponse = res;
-        this.startRule = res.startRule || this.startRule;
-        void this.panel.webview.postMessage({ type: 'results', data: res });
-        return res;
+        const effectiveRes =
+            res.availableStartRules.length > 0
+                ? res
+                : { ...res, availableStartRules: await this.resolveFallbackStartRules(uri) };
+        if (this.disposed) {
+            return effectiveRes;
+        }
+        this.lastResponse = effectiveRes;
+        this.startRule = effectiveRes.startRule || this.startRule;
+        void this.panel.webview.postMessage({ type: 'results', data: effectiveRes });
+        return effectiveRes;
+    }
+
+    private async postNoResponseError(uri: vscode.Uri): Promise<void> {
+        const fallbackRules = await this.resolveFallbackStartRules(uri);
+        if (this.disposed) {
+            return;
+        }
+        void this.panel.webview.postMessage({
+            type: 'error',
+            message: 'Language server returned no response for lark/generateSentences.',
+            availableStartRules: fallbackRules,
+            startRule: this.startRule ?? fallbackRules[0] ?? ''
+        });
+    }
+
+    private async resolveFallbackStartRules(uri: vscode.Uri): Promise<string[]> {
+        try {
+            const symbols = await vscode.commands.executeCommand<readonly ISymbolLike[]>(
+                'vscode.executeDocumentSymbolProvider',
+                uri
+            );
+            return extractNonTemplateRuleNames(symbols);
+        } catch {
+            return [];
+        }
     }
 
     private postNotice(text: string): void {

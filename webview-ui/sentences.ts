@@ -16,7 +16,7 @@ interface ISentenceItem {
 interface ISentenceResponse {
     ok: boolean;
     error: string | null;
-    startRule: string;
+    startRule: string | null;
     availableStartRules: string[];
     seed: number | null;
     warnings: string[];
@@ -78,9 +78,7 @@ function readFormOptions(): Record<string, unknown> | undefined {
 }
 
 function populateStartRules(rules: string[], selected: string): void {
-    while (startEl.firstChild) {
-        startEl.removeChild(startEl.firstChild);
-    }
+    startEl.replaceChildren();
     for (const rule of rules) {
         const option = document.createElement('option');
         option.value = rule;
@@ -163,11 +161,11 @@ function renderResults(data: ISentenceResponse): void {
 
     const sentences = data.sentences ?? [];
     const seedLabel = data.seed === null ? 'random' : String(data.seed);
-    metaEl.textContent = `Generated ${sentences.length} sample(s) for "${data.startRule}" (seed: ${seedLabel}).`;
+    metaEl.textContent = data.ok
+        ? `Generated ${sentences.length} sample(s) for "${data.startRule ?? ''}" (seed: ${seedLabel}).`
+        : `Generation failed${data.startRule ? ` for "${data.startRule}"` : ''}.`;
 
-    while (listEl.firstChild) {
-        listEl.removeChild(listEl.firstChild);
-    }
+    listEl.replaceChildren();
     sentences.forEach((item, index) => {
         listEl.appendChild(renderSentenceCard(item, index));
     });
@@ -182,6 +180,7 @@ formEl.addEventListener('submit', (event) => {
     event.preventDefault();
     const options = readFormOptions();
     if (!options) {
+        seedEl.focus();
         return;
     }
     liveEl.textContent = 'Generating…';
@@ -199,11 +198,22 @@ exportJsonBtn.addEventListener('click', () => {
 });
 
 window.addEventListener('message', (event: MessageEvent) => {
-    const msg = event.data as { type?: string; data?: ISentenceResponse; message?: string };
+    const msg = event.data as {
+        type?: string;
+        data?: ISentenceResponse;
+        message?: string;
+        availableStartRules?: string[];
+        startRule?: string;
+    };
     if (msg.type === 'results' && msg.data) {
         renderResults(msg.data);
-        liveEl.textContent = `Ready (${msg.data.sentences.length} sentences).`;
+        liveEl.textContent = msg.data.ok
+            ? `Ready (${msg.data.sentences.length} sentences).`
+            : 'Generation failed.';
     } else if (msg.type === 'error' && msg.message) {
+        if (Array.isArray(msg.availableStartRules) && msg.availableStartRules.length > 0) {
+            populateStartRules(msg.availableStartRules, msg.startRule || startEl.value);
+        }
         errorEl.hidden = false;
         errorEl.textContent = msg.message;
         liveEl.textContent = 'Generation failed.';
