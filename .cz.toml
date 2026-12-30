@@ -9,7 +9,7 @@ major_version_zero = true
 changelog_file = "CHANGELOG.md"
 changelog_incremental = true
 version_files = [
-  'package.json:"version"',
+  'package.json:^    "version"',
 ]
 
 [tool.commitizen.change_type_map]

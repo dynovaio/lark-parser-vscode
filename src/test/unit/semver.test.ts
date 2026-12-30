@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import { describe, it } from 'node:test';
+import * as path from 'path';
 import { PACKAGE_JSON, PACKAGE_JSON_PATH, PYTHON_VERSION, ROOT_DIR } from '../../constants';
 import {
     compareParsedVersions,
@@ -11,13 +12,13 @@ import {
 } from '../../semver';
 
 describe('Constants and SemVer / PEP 440 Utilities', () => {
-    it('resolves extension root, Python 3.11 baseline, and bundled 0.9.0 / 0.4.0 versions', () => {
+    it('resolves extension root, Python 3.11 baseline, and bundled 0.9.0 / 0.4.1 versions', () => {
         assert.strictEqual(PYTHON_VERSION, '3.11');
         assert.ok(fs.existsSync(PACKAGE_JSON_PATH));
         assert.ok(fs.existsSync(ROOT_DIR));
         assert.strictEqual(PACKAGE_JSON.name, 'vscode-lark-parser');
         assert.strictEqual(PACKAGE_JSON.languageServerInfo.package.version, '0.9.0');
-        assert.strictEqual(PACKAGE_JSON.languageServerInfo.formatterPackage.version, '0.4.0');
+        assert.strictEqual(PACKAGE_JSON.languageServerInfo.formatterPackage.version, '0.4.1');
     });
 
     it('parses standard, SemVer pre-release, and PEP 440 .devN version strings', () => {
@@ -61,5 +62,19 @@ describe('Constants and SemVer / PEP 440 Utilities', () => {
         assert.strictEqual(isSupportedPythonVersionTuple(3, 11), true);
         assert.strictEqual(isSupportedPythonVersionTuple(3, 14), true);
         assert.strictEqual(isSupportedPythonVersionTuple(4, 0), true);
+    });
+
+    it('anchors Commitizen version_files strictly to the root package.json version line', () => {
+        const czToml = fs.readFileSync(path.join(ROOT_DIR, '.cz.toml'), 'utf8');
+        const patternMatch = czToml.match(/'package\.json:([^']+)'/);
+        assert.ok(patternMatch, 'Expected package.json entry in .cz.toml version_files');
+        const matcher = new RegExp(patternMatch[1]);
+        const pkgLines = fs.readFileSync(PACKAGE_JSON_PATH, 'utf8').split(/\r?\n/);
+        const matchingLines = pkgLines.filter((line) => matcher.test(line));
+        assert.strictEqual(matchingLines.length, 1);
+        assert.strictEqual(
+            matchingLines[0].trim(),
+            `"version": "${PACKAGE_JSON.version}",`
+        );
     });
 });

@@ -73,14 +73,14 @@ All five views stay synchronized automatically on startup, tab switches, configu
 
 ## Dual-Mode CST Formatting
 
-Formatting is powered by **`lark-parser-formatter` (`v0.4.0`)**, a Concrete Syntax Tree formatter that preserves comments and guarantees semantic equivalence.
+Formatting is powered by **`lark-parser-formatter` (`v0.4.1`)**, a Concrete Syntax Tree formatter that preserves comments and guarantees semantic equivalence.
 
 ```mermaid
 flowchart LR
     Editor["VS Code Format Document / Selection"] --> Check{"Is Lark Language Server running?"}
     Check -- "Yes (Default)" --> LSP["LSP Formatting Handler<br/>(lark-parser-language-server v0.9.0)"]
     Check -- "No (Disabled or Stopped)" --> Fallback["Fallback Formatting Provider<br/>(bundled/formatter_entrypoint.py)"]
-    LSP --> Engine["lark-parser-formatter v0.4.0"]
+    LSP --> Engine["lark-parser-formatter v0.4.1"]
     Fallback --> Engine
     Engine --> Config["FormatterConfig.discover()<br/>(.lark-formatter.toml / pyproject.toml)"]
 ```

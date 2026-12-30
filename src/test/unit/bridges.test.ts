@@ -179,7 +179,7 @@ async function withBundledLspSession(
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.9.0) and formatter (0.4.0)', () => {
+    it('reports expected bundled versions for language server (0.9.0) and formatter (0.4.1)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -190,8 +190,25 @@ describe('Bundled Python Bridges and Static Assets', () => {
         ).trim();
 
         assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.9.0');
-        assert.strictEqual(fmtVersion, '0.4.0');
+        assert.strictEqual(fmtVersion, '0.4.1');
         assert.ok(fs.existsSync(path.join(ROOT_DIR, 'bundled', 'libs', 'interegular')));
+    });
+
+    it('wraps inline parenthesized alternation blocks respecting column_limit in formatter 0.4.1', () => {
+        const input = [
+            'expr: (alpha_branch | beta_branch | gamma_branch | delta_branch) // trailing',
+            ''
+        ].join('\n');
+        const result = runFormatterBridge(input, [
+            '--fallback-config-json',
+            JSON.stringify({ column_limit: 40 })
+        ]);
+        assert.strictEqual(result.ok, true);
+        assert.strictEqual(result.edits.length, 1);
+        const formatted = result.edits[0].newText;
+        assert.ok(formatted.includes('// trailing'));
+        assert.ok(formatted.split('\n').length > 2);
+        assert.ok(formatted.includes('alpha_branch') && formatted.includes('delta_branch'));
     });
 
     it('formats full documents, ranges, suppression blocks, CRLF input, and relative imports', () => {
