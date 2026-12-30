@@ -57,7 +57,7 @@ The **Lark for Visual Studio Code** extension (`dynova.vscode-lark-parser`) brin
 - **Visual Studio Code `1.93.0` or higher** (or any Open VSX compatible editor such as VSCodium, Cursor, or Windsurf)
 - **Python `3.11` or higher** available on your machine (via `lark.server.pythonPath`, the official VS Code Python extension, or system `PATH`)
 
-All required Python libraries (`lark-parser-language-server` `0.9.1` and `lark-parser-formatter` `0.4.1`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
+All required Python libraries (`lark-parser-language-server` `0.9.2` and `lark-parser-formatter` `0.4.1`) are **pre-bundled inside the extension** as pure-Python wheels. No `pip`, `uv`, Poetry, or virtual environment setup is required for end users, and the extension works completely offline out of the box.
 
 ## 📦 Installation
 

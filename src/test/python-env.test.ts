@@ -141,7 +141,7 @@ suite('Python Environment Coverage Suite', () => {
             const compatScript = path.join(tmpDir, 'compat.sh');
             fs.writeFileSync(
                 compatScript,
-                '#!/bin/sh\necho \'{"ls":"0.9.1","fmt":"0.4.1"}\'\n',
+                '#!/bin/sh\necho \'{"ls":"0.9.2","fmt":"0.4.1"}\'\n',
                 { mode: 0o755 }
             );
             const compatInterp = {
@@ -158,7 +158,7 @@ suite('Python Environment Coverage Suite', () => {
             const incompatScript = path.join(tmpDir, 'incompat.sh');
             fs.writeFileSync(
                 incompatScript,
-                '#!/bin/sh\necho \'{"ls":"0.9.0","fmt":"0.4.1"}\'\n',
+                '#!/bin/sh\necho \'{"ls":"0.9.1","fmt":"0.4.1"}\'\n',
                 { mode: 0o755 }
             );
             const incompatInterp = {
