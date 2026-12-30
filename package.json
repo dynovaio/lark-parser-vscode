@@ -2,7 +2,7 @@
     "name": "vscode-lark-parser",
     "displayName": "Lark (DEV)",
     "description": "Language support for Lark grammar files",
-    "version": "0.9.2",
+    "version": "0.9.3",
     "publisher": "dynova",
     "packageManager": "pnpm@12.23.0",
     "keywords": [
