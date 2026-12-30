@@ -100,21 +100,23 @@ suite('Sample Sentence Generator Webview E2E', () => {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
-    test('falls back to document symbols when generateSentences returns no response', async () => {
-        const doc = await vscode.workspace.openTextDocument(grammarPath);
+    const openPanelWithClient = async (targetPath: string) => {
+        const doc = await vscode.workspace.openTextDocument(targetPath);
         await vscode.window.showTextDocument(doc);
-
         const panel = await vscode.commands.executeCommand<SentenceGeneratorPanel | undefined>(
             'lark-parser.generateSentences',
             doc.uri,
             'start'
         );
         assert.ok(panel);
-
         const client = (panel as unknown as {
             client: { generateSentences: (...args: unknown[]) => Promise<unknown> };
         }).client;
-        const origGenerate = client.generateSentences.bind(client);
+        return { panel, client, origGenerate: client.generateSentences.bind(client) };
+    };
+
+    test('falls back to document symbols when generateSentences returns no response', async () => {
+        const { panel, client, origGenerate } = await openPanelWithClient(grammarPath);
         try {
             client.generateSentences = async () => undefined;
             const res = await panel.runGenerate({ startRule: 'start', count: 3 });
@@ -125,19 +127,7 @@ suite('Sample Sentence Generator Webview E2E', () => {
     });
 
     test('populates empty availableStartRules, tolerates symbol errors, and handles missing URI', async () => {
-        const doc = await vscode.workspace.openTextDocument(grammarPath);
-        await vscode.window.showTextDocument(doc);
-        const panel = await vscode.commands.executeCommand<SentenceGeneratorPanel | undefined>(
-            'lark-parser.generateSentences',
-            doc.uri,
-            'start'
-        );
-        assert.ok(panel);
-
-        const client = (panel as unknown as {
-            client: { generateSentences: (...args: unknown[]) => Promise<unknown> };
-        }).client;
-        const origGenerate = client.generateSentences.bind(client);
+        const { panel, client, origGenerate } = await openPanelWithClient(grammarPath);
         const origExec = vscode.commands.executeCommand;
         try {
             client.generateSentences = async () => ({
@@ -187,19 +177,7 @@ suite('Sample Sentence Generator Webview E2E', () => {
     });
 
     test('guards postMessage when panel is disposed during async fallback', async () => {
-        const doc = await vscode.workspace.openTextDocument(grammarPath);
-        await vscode.window.showTextDocument(doc);
-        const panel = await vscode.commands.executeCommand<SentenceGeneratorPanel | undefined>(
-            'lark-parser.generateSentences',
-            doc.uri,
-            'start'
-        );
-        assert.ok(panel);
-
-        const client = (panel as unknown as {
-            client: { generateSentences: (...args: unknown[]) => Promise<unknown> };
-        }).client;
-        const origGenerate = client.generateSentences.bind(client);
+        const { panel, client, origGenerate } = await openPanelWithClient(grammarPath);
         try {
             client.generateSentences = async () => {
                 (panel as unknown as { disposed: boolean }).disposed = true;
