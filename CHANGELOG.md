@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.1 (2026-12-30)
+
+### Bug Fixes
+
+- **release**: anchor commitizen version bump to root package.json version
+- **formatter**: merge bundled lark-parser-formatter 0.4.1 update
+- **formatter**: bump bundled lark-parser-formatter to 0.4.1
+
 ## v0.9.0 (2026-12-27)
 
 ### Bug Fixes
