@@ -179,7 +179,7 @@ async function withBundledLspSession(
 }
 
 describe('Bundled Python Bridges and Static Assets', () => {
-    it('reports expected bundled versions for language server (0.9.1) and formatter (0.4.1)', () => {
+    it('reports expected bundled versions for language server (0.9.2) and formatter (0.4.1)', () => {
         const lsVersion = execFileSync('python3', [ENTRYPOINT_LS, '--version'], {
             encoding: 'utf8'
         }).trim();
@@ -189,7 +189,7 @@ describe('Bundled Python Bridges and Static Assets', () => {
             { encoding: 'utf8' }
         ).trim();
 
-        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.9.1');
+        assert.strictEqual(lsVersion, 'Lark Parser Language Server 0.9.2');
         assert.strictEqual(fmtVersion, '0.4.1');
         assert.ok(fs.existsSync(path.join(ROOT_DIR, 'bundled', 'libs', 'interegular')));
     });
@@ -546,6 +546,46 @@ describe('Bundled Python Bridges and Static Assets', () => {
                 assert.ok(result.sentences.every((s) => s.valid));
                 assert.deepStrictEqual(result.availableStartRules, previewRules);
                 assert.ok(result.availableStartRules.includes('expr_atom'));
+            }
+        );
+    });
+
+    it('generates non-empty quoted literals with clean punctuation joining in 0.9.2', async () => {
+        const callGrammar = [
+            'start: call',
+            'call: IDENT "(" STRING "," IDENT "." IDENT ")"',
+            'STRING: /\'(?:\\\\.|[^\'\\\\\\r\\n])*\'/',
+            'IDENT: /[a-z][a-z0-9_]{1,5}/',
+            '%import common.WS',
+            '%ignore WS',
+            ''
+        ].join('\n');
+
+        await withBundledLspSession(
+            'lark-lsp-join-',
+            { 'call.lark': callGrammar },
+            undefined,
+            async ({ uris, sendRpc, waitForMessage, openDoc }) => {
+                openDoc('call.lark');
+                sendRpc({
+                    jsonrpc: '2.0',
+                    id: 12,
+                    method: 'lark/generateSentences',
+                    params: { textDocument: { uri: uris['call.lark'] }, count: 6, seed: 11 }
+                });
+                const genRes = await waitForMessage((m) => m.id === 12);
+                const result = genRes.result as {
+                    ok: boolean;
+                    sentences: Array<{ text: string; valid: boolean }>;
+                };
+                assert.strictEqual(result.ok, true);
+                assert.ok(result.sentences.length >= 1);
+                for (const s of result.sentences) {
+                    assert.strictEqual(s.valid, true);
+                    assert.strictEqual(s.text.includes("''"), false, `Empty literal in: ${s.text}`);
+                    assert.strictEqual(s.text.includes(' . '), false, `Loose dot in: ${s.text}`);
+                    assert.strictEqual(s.text.includes(' ( '), false, `Loose paren in: ${s.text}`);
+                }
             }
         );
     });
