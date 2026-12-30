@@ -123,4 +123,110 @@ suite('Sample Sentence Generator Webview E2E', () => {
             client.generateSentences = origGenerate;
         }
     });
+
+    test('populates empty availableStartRules, tolerates symbol errors, and handles missing URI', async () => {
+        const doc = await vscode.workspace.openTextDocument(grammarPath);
+        await vscode.window.showTextDocument(doc);
+        const panel = await vscode.commands.executeCommand<SentenceGeneratorPanel | undefined>(
+            'lark-parser.generateSentences',
+            doc.uri,
+            'start'
+        );
+        assert.ok(panel);
+
+        const client = (panel as unknown as {
+            client: { generateSentences: (...args: unknown[]) => Promise<unknown> };
+        }).client;
+        const origGenerate = client.generateSentences.bind(client);
+        const origExec = vscode.commands.executeCommand;
+        try {
+            client.generateSentences = async () => ({
+                ok: true,
+                error: null,
+                startRule: 'start',
+                availableStartRules: [],
+                seed: 1,
+                warnings: [],
+                sentences: []
+            });
+            const populated = await panel.runGenerate({ startRule: 'start', count: 2 });
+            assert.ok(populated);
+            assert.deepStrictEqual(populated.availableStartRules, ['start', 'expr', 'term']);
+
+            (vscode.commands as { executeCommand: unknown }).executeCommand = async (
+                command: string,
+                ...args: unknown[]
+            ) => {
+                if (command === 'vscode.executeDocumentSymbolProvider') {
+                    throw new Error('symbol provider unavailable');
+                }
+                return origExec(command, ...args);
+            };
+            const noSym = await panel.runGenerate({ startRule: 'start', count: 2 });
+            assert.ok(noSym);
+            assert.deepStrictEqual(noSym.availableStartRules, []);
+        } finally {
+            client.generateSentences = origGenerate;
+            vscode.commands.executeCommand = origExec;
+        }
+
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        (panel as unknown as { currentUri: unknown }).currentUri = undefined;
+        const docsDesc = Object.getOwnPropertyDescriptor(vscode.workspace, 'textDocuments');
+        Object.defineProperty(vscode.workspace, 'textDocuments', {
+            configurable: true,
+            get: () => []
+        });
+        try {
+            assert.strictEqual(await panel.runGenerate({}), undefined);
+        } finally {
+            if (docsDesc) {
+                Object.defineProperty(vscode.workspace, 'textDocuments', docsDesc);
+            }
+        }
+    });
+
+    test('guards postMessage when panel is disposed during async fallback', async () => {
+        const doc = await vscode.workspace.openTextDocument(grammarPath);
+        await vscode.window.showTextDocument(doc);
+        const panel = await vscode.commands.executeCommand<SentenceGeneratorPanel | undefined>(
+            'lark-parser.generateSentences',
+            doc.uri,
+            'start'
+        );
+        assert.ok(panel);
+
+        const client = (panel as unknown as {
+            client: { generateSentences: (...args: unknown[]) => Promise<unknown> };
+        }).client;
+        const origGenerate = client.generateSentences.bind(client);
+        try {
+            client.generateSentences = async () => {
+                (panel as unknown as { disposed: boolean }).disposed = true;
+                return undefined;
+            };
+            assert.strictEqual(await panel.runGenerate({ startRule: 'start' }), undefined);
+
+            (panel as unknown as { disposed: boolean }).disposed = false;
+            const origExec = vscode.commands.executeCommand;
+            (vscode.commands as { executeCommand: unknown }).executeCommand = async (
+                command: string,
+                ...args: unknown[]
+            ) => {
+                if (command === 'vscode.executeDocumentSymbolProvider') {
+                    (panel as unknown as { disposed: boolean }).disposed = true;
+                    return [];
+                }
+                return origExec(command, ...args);
+            };
+            try {
+                client.generateSentences = async () => undefined;
+                assert.strictEqual(await panel.runGenerate({ startRule: 'start' }), undefined);
+            } finally {
+                vscode.commands.executeCommand = origExec;
+            }
+        } finally {
+            client.generateSentences = origGenerate;
+        }
+    });
 });
