@@ -12,12 +12,12 @@ import {
 } from '../../semver';
 
 describe('Constants and SemVer / PEP 440 Utilities', () => {
-    it('resolves extension root, Python 3.11 baseline, and bundled 0.9.0 / 0.4.1 versions', () => {
+    it('resolves extension root, Python 3.11 baseline, and bundled 0.9.1 / 0.4.1 versions', () => {
         assert.strictEqual(PYTHON_VERSION, '3.11');
         assert.ok(fs.existsSync(PACKAGE_JSON_PATH));
         assert.ok(fs.existsSync(ROOT_DIR));
         assert.strictEqual(PACKAGE_JSON.name, 'vscode-lark-parser');
-        assert.strictEqual(PACKAGE_JSON.languageServerInfo.package.version, '0.9.0');
+        assert.strictEqual(PACKAGE_JSON.languageServerInfo.package.version, '0.9.1');
         assert.strictEqual(PACKAGE_JSON.languageServerInfo.formatterPackage.version, '0.4.1');
     });
 

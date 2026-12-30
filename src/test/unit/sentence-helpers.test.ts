@@ -3,7 +3,11 @@ import * as fs from 'fs';
 import { describe, it } from 'node:test';
 import * as path from 'path';
 import { ROOT_DIR } from '../../constants';
-import { buildSentenceTestCase, clampSentenceOptions } from '../../visualization/sentenceHelpers';
+import {
+    buildSentenceTestCase,
+    clampSentenceOptions,
+    extractNonTemplateRuleNames
+} from '../../visualization/sentenceHelpers';
 
 describe('Sample Sentence Generator Helpers', () => {
     it('clamps sentence generation parameters to safe ranges and handles invalid numbers', () => {
@@ -43,6 +47,25 @@ describe('Sample Sentence Generator Helpers', () => {
             seed: undefined,
             asciiOnly: true
         });
+
+        assert.strictEqual(clampSentenceOptions({ maxDepth: 55 }).maxDepth, 55);
+        assert.strictEqual(clampSentenceOptions({ maxDepth: 99 }).maxDepth, 60);
+    });
+
+    it('extracts unique non-template rule names from document symbols', () => {
+        const rules = extractNonTemplateRuleNames([
+            { name: 'start', kind: 5 },
+            { name: ' NUMBER ', kind: 14 },
+            { name: 'common', kind: 1 },
+            { name: 'sep', kind: 5, children: [{ name: 'x', kind: 7 }] },
+            { name: 'pair{a}', kind: 5 },
+            { name: '  ', kind: 5 },
+            { name: 'expr', kind: 5 },
+            { name: 'start', kind: 5 },
+            { name: 'term', kind: 5 }
+        ]);
+        assert.deepStrictEqual(rules, ['start', 'expr', 'term']);
+        assert.deepStrictEqual(extractNonTemplateRuleNames(undefined), []);
     });
 
     it('builds saved test case payloads from generated sentences', () => {

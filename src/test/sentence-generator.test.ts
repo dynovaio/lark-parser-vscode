@@ -99,4 +99,28 @@ suite('Sample Sentence Generator Webview E2E', () => {
         }
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
+
+    test('falls back to document symbols when generateSentences returns no response', async () => {
+        const doc = await vscode.workspace.openTextDocument(grammarPath);
+        await vscode.window.showTextDocument(doc);
+
+        const panel = await vscode.commands.executeCommand<SentenceGeneratorPanel | undefined>(
+            'lark-parser.generateSentences',
+            doc.uri,
+            'start'
+        );
+        assert.ok(panel);
+
+        const client = (panel as unknown as {
+            client: { generateSentences: (...args: unknown[]) => Promise<unknown> };
+        }).client;
+        const origGenerate = client.generateSentences.bind(client);
+        try {
+            client.generateSentences = async () => undefined;
+            const res = await panel.runGenerate({ startRule: 'start', count: 3 });
+            assert.strictEqual(res, undefined);
+        } finally {
+            client.generateSentences = origGenerate;
+        }
+    });
 });
