@@ -43,12 +43,45 @@ export function clampSentenceOptions(
     return {
         startRule,
         count: clampInt(raw.count, 1, 100, 10),
-        maxDepth: clampInt(raw.maxDepth, 1, 40, 15),
+        maxDepth: clampInt(raw.maxDepth, 1, 60, 15),
         maxRepeat: clampInt(raw.maxRepeat, 1, 10, 3),
         convergenceFactor: clampFloat(raw.convergenceFactor, 0.1, 1.0, 0.6),
         seed,
         asciiOnly: raw.asciiOnly ?? true
     };
+}
+
+const RULE_METHOD_SYMBOL_KIND = 5;
+
+export interface ISymbolLike {
+    name: string;
+    kind: number;
+    children?: readonly ISymbolLike[];
+}
+
+export function extractNonTemplateRuleNames(
+    symbols: readonly ISymbolLike[] | undefined
+): string[] {
+    if (!Array.isArray(symbols)) {
+        return [];
+    }
+    const seen = new Set<string>();
+    const rules: string[] = [];
+    for (const sym of symbols) {
+        const name = typeof sym?.name === 'string' ? sym.name.trim() : '';
+        const hasParams = Array.isArray(sym?.children) && sym.children.length > 0;
+        if (
+            name &&
+            sym.kind === RULE_METHOD_SYMBOL_KIND &&
+            !hasParams &&
+            !name.includes('{') &&
+            !seen.has(name)
+        ) {
+            seen.add(name);
+            rules.push(name);
+        }
+    }
+    return rules;
 }
 
 export function buildSentenceTestCase(
